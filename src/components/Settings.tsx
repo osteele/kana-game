@@ -253,9 +253,15 @@ const Settings = ({
                       <input
                         type={showApiKey ? "text" : "password"}
                         value={apiKey}
-                        onChange={(e) => setApiKey(e.target.value)}
+                        onChange={(e) => {
+                          // Sanitize input: trim whitespace and remove potentially dangerous characters
+                          const sanitized = e.target.value.trim().replace(/[<>"']/g, '');
+                          setApiKey(sanitized);
+                        }}
                         placeholder="Enter your ElevenLabs API key"
                         className="p-2 border rounded flex-grow"
+                        maxLength={200}
+                        autoComplete="off"
                       />
                       <button
                         type="button"

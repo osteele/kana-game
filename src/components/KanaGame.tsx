@@ -2,6 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { tsParticles } from "tsparticles-engine";
 import { loadConfettiPreset } from "tsparticles-preset-confetti";
 import { loadFireworksPreset } from "tsparticles-preset-fireworks";
+import {
+  COLUMN_CENTER_OFFSET,
+  COLUMN_WIDTH_PERCENT,
+  FEEDBACK_AUTO_ADVANCE_DELAY,
+  FEEDBACK_PARTICLE_DURATION,
+  FIREWORKS_PARTICLE_COUNT,
+  FIREWORKS_PARTICLE_LIFE,
+  ROUND_COMPLETE_DELAY,
+  ROUND_COMPLETE_PARTICLE_DURATION,
+  TIMER_TICK_INTERVAL,
+  TOTAL_COLUMNS,
+} from "../constants/timing";
 import { useFallingCharacters } from "../effects/FallingCharacters";
 import { useGameAudio } from "../effects/GameSound";
 import {
@@ -75,7 +87,7 @@ const KanaGame = () => {
     if (gameStore.isPlaying && !gameStore.isGamePaused) {
       timerRef.current = setInterval(() => {
         gameStore.tickTimer();
-      }, 1000);
+      }, TIMER_TICK_INTERVAL);
     }
     return () => {
       if (timerRef.current) {
@@ -106,7 +118,7 @@ const KanaGame = () => {
 
   const triggerParticleEffect = useCallback((type: ParticleEffectType) => {
     const config = PARTICLE_CONFIGS[type];
-    const duration = type === "roundComplete" ? 5000 : 2000;
+    const duration = type === "roundComplete" ? ROUND_COMPLETE_PARTICLE_DURATION : FEEDBACK_PARTICLE_DURATION;
 
     tsParticles
       .load(`${type}Particles`, config)
@@ -146,8 +158,8 @@ const KanaGame = () => {
 
   useEffect(() => {
     if (gameStore.feedback && gameStore.currentKana) {
-      const column = Math.floor((gameStore.position.x / 100) * 5);
-      const initialX = column * 20 + 10;
+      const column = Math.floor((gameStore.position.x / 100) * TOTAL_COLUMNS);
+      const initialX = column * COLUMN_WIDTH_PERCENT + COLUMN_CENTER_OFFSET;
       addFallenCharacter(
         gameStore.currentKana.kana,
         initialX,
@@ -171,15 +183,15 @@ const KanaGame = () => {
             .load("roundCompleteParticles", {
               preset: "fireworks",
               particles: {
-                number: { value: 10 },
-                life: { duration: 3 },
+                number: { value: FIREWORKS_PARTICLE_COUNT },
+                life: { duration: FIREWORKS_PARTICLE_LIFE },
               },
             })
             .then((container) => {
               setTimeout(() => {
                 container?.destroy();
                 gameStore.setPaused(false);
-              }, 5000);
+              }, ROUND_COMPLETE_PARTICLE_DURATION);
             });
 
           gameStore.handleAnswer(
@@ -191,7 +203,7 @@ const KanaGame = () => {
             if (gameStore.isPlaying) {
               gameStore.initializeRound();
             }
-          }, 1000); // Longer delay for round completion
+          }, ROUND_COMPLETE_DELAY);
           return; // Exit early to prevent normal feedback
         }
       } else {
@@ -222,7 +234,7 @@ const KanaGame = () => {
         if (gameStore.isPlaying) {
           gameStore.initializeRound();
         }
-      }, 2000);
+      }, FEEDBACK_AUTO_ADVANCE_DELAY);
     }
   }, [gameStore.feedback, speakKana, addFallenCharacter]);
 
@@ -241,8 +253,8 @@ const KanaGame = () => {
 
     if (matchingColumns.length === 0) return null;
 
-    // Get current column index (0-4)
-    const currentColumn = Math.floor((currentX / 100) * 5);
+    // Get current column index
+    const currentColumn = Math.floor((currentX / 100) * TOTAL_COLUMNS);
 
     // Find the next matching column after the current one
     const nextMatch = matchingColumns.find(
@@ -275,7 +287,7 @@ const KanaGame = () => {
         case "4":
         case "5":
           const columnIndex = parseInt(e.key) - 1;
-          const targetX = columnIndex * 20 + 10;
+          const targetX = columnIndex * COLUMN_WIDTH_PERCENT + COLUMN_CENTER_OFFSET;
           gameStore.updatePosition(targetX);
           break;
         // @ts-expect-error Intentional fallthrough
@@ -305,7 +317,7 @@ const KanaGame = () => {
               gameStore.choices
             );
             if (nextColumn !== null) {
-              const targetX = nextColumn * 20 + 10;
+              const targetX = nextColumn * COLUMN_WIDTH_PERCENT + COLUMN_CENTER_OFFSET;
               gameStore.updatePosition(targetX);
             }
           }
@@ -329,10 +341,10 @@ const KanaGame = () => {
   const handleColumnClick = (index: number) => {
     if (!gameStore.isPlaying || gameStore.isShowingFeedback || gameStore.isGamePaused)
       return;
-    const targetX = index * 20 + 10; // 20% per column, centered at 10%
+    const targetX = index * COLUMN_WIDTH_PERCENT + COLUMN_CENTER_OFFSET;
 
     // Get current column based on x position
-    const currentColumn = Math.floor((gameStore.position.x / 100) * 5);
+    const currentColumn = Math.floor((gameStore.position.x / 100) * TOTAL_COLUMNS);
 
     if (currentColumn === index) {
       // If clicking current column, drop to bottom
@@ -496,6 +508,7 @@ const KanaGame = () => {
           <button
             onClick={startGame}
             className="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+            aria-label="Start the Kana learning game"
           >
             Start Game
           </button>
