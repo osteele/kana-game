@@ -70,7 +70,7 @@ export const GameHeader = ({
           </div>
           <div className="min-w-0">
             <div className="font-display text-lg font-bold leading-none text-[#182f46]">
-              Kana Fall
+              Fall for Kana
             </div>
             <div className="mt-1 truncate text-xs font-bold uppercase tracking-wider text-[#b54735]">
               {isPlaying ? MODE_NAMES[gameMode] : "Japanese kana practice"}

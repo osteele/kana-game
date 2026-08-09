@@ -1,4 +1,4 @@
-# Kana Fall
+# Fall for Kana
 
 An interactive game for learning Japanese kana characters. The game presents falling kana characters that players must guide to the correct romanization at the bottom of the screen.
 

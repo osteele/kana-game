@@ -1,6 +1,6 @@
 {
-  "name": "Kana Learning Game",
-  "short_name": "Kana Fall",
+  "name": "Fall for Kana",
+  "short_name": "Fall for Kana",
   "description": "An interactive game for learning Japanese kana characters",
   "start_url": "/",
   "display": "standalone",
