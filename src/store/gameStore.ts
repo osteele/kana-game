@@ -31,6 +31,29 @@ const getInitialVelocity = (
   }
 };
 
+export const getColumnIndex = (positionX: number, columnCount: number): number => {
+  if (columnCount <= 0) return -1;
+
+  return Math.max(
+    0,
+    Math.min(columnCount - 1, Math.floor((positionX / 100) * columnCount))
+  );
+};
+
+const shuffle = <T>(items: readonly T[]): T[] => {
+  const shuffled = [...items];
+
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [
+      shuffled[swapIndex],
+      shuffled[index],
+    ];
+  }
+
+  return shuffled;
+};
+
 // State interface
 interface GameState {
   level: number;
@@ -78,7 +101,7 @@ interface GameState {
 }
 
 // Helper function to generate choices
-const generateChoices = (
+export const generateChoices = (
   kana: Kana,
   level: number,
   writingSystem: CharacterSet,
@@ -94,22 +117,23 @@ const generateChoices = (
     return generateChoices(kana, level, writingSystem, similarChars);
   }
 
-  const visuallySimularKana = similarChars
+  const visuallySimilarKana = similarChars
     .map((char) => allKana.find((k) => k.kana === char))
     .filter((k): k is Kana => k !== undefined);
 
-  const availableKana = Array.from({ length: level }, (_, i) =>
-    getKanaSets(i + 1, writingSystem)
-  ).flat();
-
-  const wrongChoices = availableKana
-    .filter((k) => k.romaji !== kana.romaji)
-    .sort(() => Math.random() - 0.5);
+  const seenRomaji = new Set<string>();
+  const wrongChoices = shuffle(
+    allKana.filter((candidate) => candidate.romaji !== kana.romaji)
+  ).filter((candidate) => {
+    if (seenRomaji.has(candidate.romaji)) return false;
+    seenRomaji.add(candidate.romaji);
+    return true;
+  });
 
   let distractors: Kana[] = [];
 
-  if (visuallySimularKana.length > 0) {
-    distractors = visuallySimularKana
+  if (visuallySimilarKana.length > 0) {
+    distractors = visuallySimilarKana
       .filter((k) => k.romaji !== kana.romaji)
       .slice(0, 2);
   }
@@ -121,7 +145,7 @@ const generateChoices = (
     ),
   ].slice(0, 4);
 
-  return [...distractors, kana].sort(() => Math.random() - 0.5);
+  return shuffle([...distractors, kana]);
 };
 
 // Create store with Zustand
@@ -280,8 +304,10 @@ export const useGameStore = create<GameState>((set, get) => ({
       !state.isShowingFeedback &&
       state.currentKana
     ) {
-      const column = Math.floor((state.position.x / 100) * 5);
+      const column = getColumnIndex(state.position.x, state.choices.length);
       const selectedChoice = state.choices[column];
+      if (!selectedChoice) return;
+
       const isCorrect = selectedChoice.romaji === state.currentKana.romaji;
       const lastCorrectKana = isCorrect
         ? state.currentKana.kana

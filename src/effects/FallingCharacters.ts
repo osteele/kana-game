@@ -23,16 +23,41 @@ export const useFallingCharacters = (
   const [driftOffset, setDriftOffset] = useState({ x: 0, phase: 0 });
 
   useEffect(() => {
-    if (!isPlaying || isGamePaused || isShowingFeedback) return;
+    if (!isPlaying || isGamePaused) return;
 
-    const animateFrame = () => {
-      setDriftOffset((prev) => ({
-        x: Math.sin(prev.phase) * 2.5,
-        phase: prev.phase + 0.01,
-      }));
+    let animationFrame: number;
+    let previousTime: number | null = null;
+
+    const animateFrame = (time: number) => {
+      const deltaTime =
+        previousTime === null ? 0 : Math.min(time - previousTime, 50);
+      previousTime = time;
+
+      if (!isShowingFeedback) {
+        setDriftOffset((previous) => {
+          const phase = previous.phase + deltaTime * 0.0006;
+          return { x: Math.sin(phase) * 2.5, phase };
+        });
+      }
+
+      setFallenCharacters((previous) => {
+        if (previous.length === 0) return previous;
+
+        return previous
+          .map((character) => ({
+            ...character,
+            x:
+              character.initialX +
+              Math.sin(time * character.frequency) * character.amplitude,
+            y: character.y + character.velocity * deltaTime,
+          }))
+          .filter((character) => character.y < 100);
+      });
+
+      animationFrame = requestAnimationFrame(animateFrame);
     };
 
-    const animationFrame = requestAnimationFrame(animateFrame);
+    animationFrame = requestAnimationFrame(animateFrame);
     return () => cancelAnimationFrame(animationFrame);
   }, [isPlaying, isGamePaused, isShowingFeedback]);
 

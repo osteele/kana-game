@@ -9,7 +9,11 @@ import {
   ParticleEffectType,
 } from "../effects/ParticleEffects";
 import { useSpeechSynthesis } from "../effects/SpeechSynthesis";
-import { ROUND_COMPLETE_THRESHOLD, useGameStore } from "../store/gameStore";
+import {
+  getColumnIndex,
+  ROUND_COMPLETE_THRESHOLD,
+  useGameStore,
+} from "../store/gameStore";
 import { KanaStatsMap } from "../stats";
 import { AnswerColumns } from "./AnswerColumns";
 import { GameHeader } from "./GameHeader";
@@ -27,6 +31,9 @@ const KanaGame = () => {
   const [showHelp, setShowHelp] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const timerRef = useRef<Timer | null>(null);
+  const feedbackTimerRef = useRef<Timer | null>(null);
+  const processedFeedbackRef = useRef<object | null>(null);
+  const windowPauseActiveRef = useRef(false);
 
   const [characterStats, setCharacterStats] = useState<KanaStatsMap>(() => {
     const saved = localStorage.getItem("kanaGameStats");
@@ -145,8 +152,29 @@ const KanaGame = () => {
     );
 
   useEffect(() => {
+    if (!gameStore.feedback) {
+      processedFeedbackRef.current = null;
+      return;
+    }
+
+    if (
+      gameStore.feedback === processedFeedbackRef.current ||
+      !gameStore.currentKana
+    ) {
+      return;
+    }
+
+    processedFeedbackRef.current = gameStore.feedback;
+
     if (gameStore.feedback && gameStore.currentKana) {
-      const column = Math.floor((gameStore.position.x / 100) * 5);
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+
+      const column = getColumnIndex(
+        gameStore.position.x,
+        gameStore.choices.length
+      );
       const initialX = column * 20 + 10;
       addFallenCharacter(
         gameStore.currentKana.kana,
@@ -165,34 +193,6 @@ const KanaGame = () => {
         ) {
           gameAudio.playRoundComplete();
           triggerParticleEffect("roundComplete");
-
-          gameStore.setPaused(true);
-          tsParticles
-            .load("roundCompleteParticles", {
-              preset: "fireworks",
-              particles: {
-                number: { value: 10 },
-                life: { duration: 3 },
-              },
-            })
-            .then((container) => {
-              setTimeout(() => {
-                container?.destroy();
-                gameStore.setPaused(false);
-              }, 5000);
-            });
-
-          gameStore.handleAnswer(
-            true,
-            `Round Complete! Score: ${gameStore.score.correct}`
-          );
-
-          setTimeout(() => {
-            if (gameStore.isPlaying) {
-              gameStore.initializeRound();
-            }
-          }, 1000); // Longer delay for round completion
-          return; // Exit early to prevent normal feedback
         }
       } else {
         const guess = gameStore.feedback?.guess?.kana;
@@ -217,14 +217,30 @@ const KanaGame = () => {
         };
       });
 
-      // Auto-advance after delay
-      setTimeout(() => {
-        if (gameStore.isPlaying) {
-          gameStore.initializeRound();
+      const isRoundComplete =
+        gameStore.feedback.isCorrect &&
+        gameStore.score.correct > 0 &&
+        gameStore.score.correct % ROUND_COMPLETE_THRESHOLD === 0;
+
+      // Keep milestone feedback visible for the duration of the fireworks.
+      feedbackTimerRef.current = setTimeout(() => {
+        feedbackTimerRef.current = null;
+        const currentState = useGameStore.getState();
+        if (currentState.isPlaying) {
+          currentState.initializeRound();
         }
-      }, 2000);
+      }, isRoundComplete ? 5000 : 2000);
     }
   }, [gameStore.feedback, speakKana, addFallenCharacter]);
+
+  useEffect(
+    () => () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    },
+    []
+  );
 
   const findNextColumnByLetter = (
     currentX: number,
@@ -242,7 +258,7 @@ const KanaGame = () => {
     if (matchingColumns.length === 0) return null;
 
     // Get current column index (0-4)
-    const currentColumn = Math.floor((currentX / 100) * 5);
+    const currentColumn = getColumnIndex(currentX, choices.length);
 
     // Find the next matching column after the current one
     const nextMatch = matchingColumns.find(
@@ -257,7 +273,26 @@ const KanaGame = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!gameStore.isPlaying || showHelp || showSettings) return;
-      if (gameStore.isGamePaused || gameStore.isShowingFeedback) return;
+
+      if (gameStore.isGamePaused) {
+        if (e.key === " ") {
+          gameStore.popPause();
+          e.preventDefault();
+        }
+        return;
+      }
+
+      if (gameStore.isShowingFeedback) {
+        if ([" ", "Enter", "ArrowDown"].includes(e.key)) {
+          if (feedbackTimerRef.current) {
+            clearTimeout(feedbackTimerRef.current);
+            feedbackTimerRef.current = null;
+          }
+          gameStore.initializeRound();
+          e.preventDefault();
+        }
+        return;
+      }
 
       switch (e.key) {
         case "ArrowLeft":
@@ -278,23 +313,11 @@ const KanaGame = () => {
           const targetX = columnIndex * 20 + 10;
           gameStore.updatePosition(targetX);
           break;
-        // @ts-expect-error Intentional fallthrough
         case " ":
-          if (gameStore.isGamePaused) {
-            gameStore.setPaused(false);
-            e.preventDefault();
-            return;
-          }
-        // fallthrough
         case "Enter":
         case "ArrowDown":
-          if (!gameStore.isGamePaused) {
-            if (gameStore.isShowingFeedback) {
-              gameStore.initializeRound();
-            } else {
-              gameStore.updatePosition(undefined, 80);
-            }
-          }
+          gameStore.updatePosition(undefined, 80);
+          e.preventDefault();
           break;
         default:
           // Handle letter keys
@@ -332,7 +355,10 @@ const KanaGame = () => {
     const targetX = index * 20 + 10; // 20% per column, centered at 10%
 
     // Get current column based on x position
-    const currentColumn = Math.floor((gameStore.position.x / 100) * 5);
+    const currentColumn = getColumnIndex(
+      gameStore.position.x,
+      gameStore.choices.length
+    );
 
     if (currentColumn === index) {
       // If clicking current column, drop to bottom
@@ -352,10 +378,11 @@ const KanaGame = () => {
   }, [gameAudio, gameStore]);
 
   const togglePause = useCallback(() => {
-    if (gameStore.isGamePaused) {
-      gameStore.popPause();
+    const currentState = useGameStore.getState();
+    if (currentState.isGamePaused) {
+      currentState.popPause();
     } else {
-      gameStore.pushPause();
+      currentState.pushPause();
     }
   }, []);
 
@@ -401,23 +428,34 @@ const KanaGame = () => {
   }, [showHelp, showSettings, toggleHelp, toggleSettings]);
 
   useEffect(() => {
+    const pauseForWindowState = () => {
+      const currentState = useGameStore.getState();
+      if (!currentState.isPlaying || windowPauseActiveRef.current) return;
+
+      windowPauseActiveRef.current = true;
+      currentState.pushPause();
+    };
+
+    const resumeFromWindowState = () => {
+      if (!windowPauseActiveRef.current) return;
+
+      windowPauseActiveRef.current = false;
+      useGameStore.getState().popPause();
+    };
+
     const handleVisibilityChange = () => {
-      if (gameStore.isPlaying && document.hidden) {
-        gameStore.pushPause();
+      if (document.hidden) {
+        pauseForWindowState();
+      } else if (document.hasFocus()) {
+        resumeFromWindowState();
       }
     };
 
     const handleFocus = () => {
-      if (gameStore.isPlaying && document.hidden === false) {
-        gameStore.popPause();
-      }
+      if (!document.hidden) resumeFromWindowState();
     };
 
-    const handleBlur = () => {
-      if (gameStore.isPlaying) {
-        gameStore.pushPause();
-      }
-    };
+    const handleBlur = () => pauseForWindowState();
 
     // Add all event listeners
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -429,8 +467,13 @@ const KanaGame = () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
+
+      if (windowPauseActiveRef.current) {
+        windowPauseActiveRef.current = false;
+        useGameStore.getState().popPause();
+      }
     };
-  }, [gameStore.isPlaying]);
+  }, []);
 
   return (
     <div className="w-full h-full max-w-2xl mx-auto p-2 sm:p-4 select-none">

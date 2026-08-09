@@ -10,11 +10,16 @@ export interface VoiceOption {
   provider: "browser" | "elevenlabs";
   language: string;
   supportsJapanese: boolean;
-  originalVoice?: any; // Reference to original browser voice for lookup
+  originalVoice?: SpeechSynthesisVoice;
+}
+
+interface VoiceDescriptor {
+  lang?: string | null;
+  name?: string | null;
 }
 
 // Helper function to check if a voice supports Japanese
-const supportsJapanese = (voice: any): boolean => {
+const supportsJapanese = (voice: VoiceDescriptor): boolean => {
   return Boolean(
     (voice.lang && typeof voice.lang === 'string' && /^ja|japan/i.test(voice.lang)) || 
     (voice.name && /japan/i.test(voice.name))
@@ -187,8 +192,13 @@ export const useSpeechSynthesis = () => {
       if (providerType === "browser") {
         if (speechSynth && !speechSynth.speaking) {
           const utterance = new SpeechSynthesisUtterance(text);
-          if (japaneseVoice) {
-            utterance.voice = japaneseVoice;
+          const selectedBrowserVoice = availableVoices.find(
+            (voice) =>
+              voice.provider === "browser" && voice.id === selectedVoice
+          )?.originalVoice;
+          const voice = selectedBrowserVoice || japaneseVoice;
+          if (voice) {
+            utterance.voice = voice;
           }
           utterance.lang = "ja-JP";
           utterance.rate = 0.8;
@@ -211,7 +221,15 @@ export const useSpeechSynthesis = () => {
         }
       }
     },
-    [speechSynth, japaneseVoice, speechEnabled, voiceProvider, selectedVoice, apiKey]
+    [
+      speechSynth,
+      japaneseVoice,
+      speechEnabled,
+      voiceProvider,
+      selectedVoice,
+      apiKey,
+      availableVoices,
+    ]
   );
 
   // Add a function to speak a sample sentence
@@ -265,7 +283,7 @@ export const useSpeechSynthesis = () => {
         }
       }
     },
-    [speechSynth, voiceProvider, apiKey]
+    [speechSynth, voiceProvider, apiKey, availableVoices]
   );
 
   return { 

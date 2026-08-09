@@ -1,4 +1,5 @@
 import { Kana } from "../kana/kana";
+import { getColumnIndex } from "../store/gameStore";
 
 interface AnswerColumnsProps {
   choices: Kana[];
@@ -14,15 +15,18 @@ export const AnswerColumns = ({
   currentKana,
   isShowingFeedback,
   onColumnClick,
-}: AnswerColumnsProps) => (
-  <div className="absolute bottom-0 left-0 right-0">
-    <div className="grid grid-cols-5 gap-4 relative p-4">
-      <div className="absolute inset-0 bg-gray-50 rounded-xl -z-10" />
-      {choices.map((choice, index) => (
-        <button
-          key={index}
-          onClick={() => onColumnClick(index)}
-          className={`
+}: AnswerColumnsProps) => {
+  const selectedColumn = getColumnIndex(position.x, choices.length);
+
+  return (
+    <div className="absolute bottom-0 left-0 right-0">
+      <div className="grid grid-cols-5 gap-4 relative p-4">
+        <div className="absolute inset-0 bg-gray-50 rounded-xl -z-10" />
+        {choices.map((choice, index) => (
+          <button
+            key={index}
+            onClick={() => onColumnClick(index)}
+            className={`
             relative p-4 text-xl rounded-lg
             transition-all duration-300
             hover:scale-105 hover:shadow-lg
@@ -31,21 +35,21 @@ export const AnswerColumns = ({
             ${
               isShowingFeedback && currentKana?.romaji === choice.romaji
                 ? "bg-green-100 animate-correct-answer ring-2 ring-green-500"
-                : isShowingFeedback &&
-                  index === Math.floor((position.x / 100) * 5)
+                : isShowingFeedback && index === selectedColumn
                 ? "bg-red-100 animate-wrong-answer ring-2 ring-red-500"
-                : index === Math.floor((position.x / 100) * 5)
+                : index === selectedColumn
                 ? "bg-blue-100"
                 : "bg-white hover:bg-blue-50"
             }
           `}
-        >
-          <span className="hidden sm:block absolute bottom-1 left-2 text-xs font-mono text-gray-400">
-            {index + 1}
-          </span>
-          {choice.romaji}
-        </button>
-      ))}
+          >
+            <span className="hidden sm:block absolute bottom-1 left-2 text-xs font-mono text-gray-400">
+              {index + 1}
+            </span>
+            {choice.romaji}
+          </button>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};
