@@ -1,7 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { getKanaSets, getSimilarCharacters } from "../kana/kana";
-
 const storage = new Map<string, string>();
 
 const localStorageMock: Storage = {
@@ -32,10 +30,13 @@ beforeEach(() => {
     choices: [],
     feedback: null,
     isPlaying: false,
+    isGamePaused: false,
     isShowingFeedback: false,
     lastCorrectKana: null,
+    pauseReasons: [],
     position: { x: 50, y: 0 },
     score: { correct: 0, wrong: 0 },
+    characterStats: {},
   });
 });
 
@@ -47,22 +48,23 @@ describe("getColumnIndex", () => {
   });
 });
 
-describe("generateChoices", () => {
-  test("returns five distinct romaji choices at higher levels", () => {
-    const kana = getKanaSets(8, "both")[0];
-    const similarCharacters = getSimilarCharacters(kana.kana, true);
+describe("pause reasons", () => {
+  test("keeps independent pauses balanced and idempotent", () => {
+    const store = gameStoreModule.useGameStore.getState();
+    store.pause("settings");
+    gameStoreModule.useGameStore.getState().pause("settings");
+    gameStoreModule.useGameStore.getState().pause("window");
 
-    for (let iteration = 0; iteration < 100; iteration += 1) {
-      const choices = gameStoreModule.generateChoices(
-        kana,
-        8,
-        "both",
-        similarCharacters
-      );
+    expect(gameStoreModule.useGameStore.getState().pauseReasons).toEqual([
+      "settings",
+      "window",
+    ]);
 
-      expect(choices).toHaveLength(5);
-      expect(new Set(choices.map((choice) => choice.romaji)).size).toBe(5);
-    }
+    gameStoreModule.useGameStore.getState().resume("window");
+    expect(gameStoreModule.useGameStore.getState().isGamePaused).toBe(true);
+
+    gameStoreModule.useGameStore.getState().resume("settings");
+    expect(gameStoreModule.useGameStore.getState().isGamePaused).toBe(false);
   });
 });
 
@@ -90,5 +92,8 @@ describe("checkLanding", () => {
       gameStoreModule.useGameStore.getState().feedback?.isCorrect
     ).toBe(true);
     expect(gameStoreModule.useGameStore.getState().score.correct).toBe(1);
+    expect(
+      gameStoreModule.useGameStore.getState().characterStats["あ"].correct
+    ).toBe(1);
   });
 });

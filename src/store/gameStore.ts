@@ -1,61 +1,31 @@
-import { create } from 'zustand';
-import { produce } from 'immer';
+import { produce } from "immer";
+import { create } from "zustand";
+
 import {
-  CharacterSet,
-  getKanaSets,
-  getSimilarCharacters,
-  Kana,
-} from "../kana/kana";
+  advanceMotion,
+  createRound,
+  getColumnIndex,
+  getInitialVelocity,
+  LANDING_HEIGHT,
+  ROUND_COMPLETE_THRESHOLD,
+  SpeedSetting,
+} from "../game/engine";
+import { CharacterSet, Kana } from "../kana/kana";
 import { KanaStatsMap } from "../stats";
 
-// Constants
-export const ROUND_COMPLETE_THRESHOLD = 10;
-export const LANDING_HEIGHT = 85;
+export { getColumnIndex, LANDING_HEIGHT, ROUND_COMPLETE_THRESHOLD };
+export { generateChoices } from "../game/engine";
 
-export const ACCELERATION_RATES = {
-  slow: 0.0025,
-  normal: 0.005,
-  fast: 0.01,
-};
+export type PauseReason = "help" | "manual" | "settings" | "window";
 
-const getInitialVelocity = (
-  speedSetting: "slow" | "normal" | "fast"
-): number => {
-  switch (speedSetting) {
-    case "slow":
-      return 0.05;
-    case "normal":
-      return 0.1;
-    case "fast":
-      return 0.15;
-  }
-};
+interface Feedback {
+  isCorrect: boolean;
+  character: string;
+  message: { en: string; ja: string };
+  guess: Kana;
+}
 
-export const getColumnIndex = (positionX: number, columnCount: number): number => {
-  if (columnCount <= 0) return -1;
-
-  return Math.max(
-    0,
-    Math.min(columnCount - 1, Math.floor((positionX / 100) * columnCount))
-  );
-};
-
-const shuffle = <T>(items: readonly T[]): T[] => {
-  const shuffled = [...items];
-
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [
-      shuffled[swapIndex],
-      shuffled[index],
-    ];
-  }
-
-  return shuffled;
-};
-
-// State interface
-interface GameState {
+export interface GameState {
   level: number;
   round: number;
   score: { correct: number; wrong: number };
@@ -66,92 +36,135 @@ interface GameState {
   currentKana: Kana | null;
   position: { x: number; y: number };
   velocity: number;
-  feedback: {
-    isCorrect: boolean;
-    character: string;
-    message: { en: string; ja: string };
-    guess?: Kana;
-  } | null;
+  feedback: Feedback | null;
   writingSystem: CharacterSet;
   choices: Kana[];
   characterStats: KanaStatsMap;
-  speedSetting: "slow" | "normal" | "fast";
-  pauseStack: boolean[];
+  speedSetting: SpeedSetting;
+  pauseReasons: PauseReason[];
   lastCorrectKana: string | null;
 
-  // Actions
   startGame: () => void;
-  togglePause: () => void;
-  setPaused: (paused: boolean) => void;
   updatePosition: (x?: number, y?: number) => void;
-  handleAnswer: (isCorrect: boolean, message: string, selectedKana?: string) => void;
-  setKana: (currentKana: Kana, choices: Kana[]) => void;
   setLevel: (level: number) => void;
-  setVelocity: (velocity: number) => void;
-  setWaitingForNext: (waiting: boolean) => void;
   setWritingSystem: (writingSystem: CharacterSet) => void;
+  setSpeedSetting: (speed: SpeedSetting) => void;
   tickTimer: () => void;
-  updateCharacterStats: (character: string, isCorrect: boolean) => void;
   initializeRound: () => void;
-  setSpeedSetting: (speed: "slow" | "normal" | "fast") => void;
-  pushPause: () => void;
-  popPause: () => void;
-  animateFrame: () => void;
+  pause: (reason: PauseReason) => void;
+  resume: (reason: PauseReason) => void;
+  toggleManualPause: () => void;
+  animateFrame: (elapsedMilliseconds: number) => void;
   checkLanding: () => void;
 }
 
-// Helper function to generate choices
-export const generateChoices = (
-  kana: Kana,
-  level: number,
-  writingSystem: CharacterSet,
-  similarChars: string[],
-  lastCorrectKana?: string | null
-): Kana[] => {
-  const allKana = getKanaSets(level, writingSystem).filter(
-    (k) => k.kana !== lastCorrectKana
+interface PersistedGameState {
+  version: 1;
+  level: number;
+  writingSystem: CharacterSet;
+  speedSetting: SpeedSetting;
+  characterStats: KanaStatsMap;
+}
+
+const STORAGE_KEY = "kanaGameState";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const readStats = (value: unknown): KanaStatsMap => {
+  if (!isRecord(value)) return {};
+
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([character, stats]) => {
+      if (
+        !isRecord(stats) ||
+        typeof stats.correct !== "number" ||
+        typeof stats.wrong !== "number"
+      ) {
+        return [];
+      }
+
+      return [
+        [
+          character,
+          {
+            correct: stats.correct,
+            wrong: stats.wrong,
+            lastSeen:
+              typeof stats.lastSeen === "number" ? stats.lastSeen : undefined,
+          },
+        ],
+      ];
+    })
   );
-
-  // If we filtered out all characters, fall back to the full set
-  if (allKana.length === 0) {
-    return generateChoices(kana, level, writingSystem, similarChars);
-  }
-
-  const visuallySimilarKana = similarChars
-    .map((char) => allKana.find((k) => k.kana === char))
-    .filter((k): k is Kana => k !== undefined);
-
-  const seenRomaji = new Set<string>();
-  const wrongChoices = shuffle(
-    allKana.filter((candidate) => candidate.romaji !== kana.romaji)
-  ).filter((candidate) => {
-    if (seenRomaji.has(candidate.romaji)) return false;
-    seenRomaji.add(candidate.romaji);
-    return true;
-  });
-
-  let distractors: Kana[] = [];
-
-  if (visuallySimilarKana.length > 0) {
-    distractors = visuallySimilarKana
-      .filter((k) => k.romaji !== kana.romaji)
-      .slice(0, 2);
-  }
-
-  distractors = [
-    ...distractors,
-    ...wrongChoices.filter(
-      (k) => !distractors.some((d) => d.romaji === k.romaji)
-    ),
-  ].slice(0, 4);
-
-  return shuffle([...distractors, kana]);
 };
 
-// Create store with Zustand
+const loadPersistedState = (): Omit<PersistedGameState, "version"> => {
+  const defaults = {
+    level: 1,
+    writingSystem: "hiragana" as CharacterSet,
+    speedSetting: "normal" as SpeedSetting,
+    characterStats: {},
+  };
+
+  if (typeof localStorage === "undefined") return defaults;
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed: unknown = JSON.parse(saved);
+      if (isRecord(parsed)) {
+        return {
+          level:
+            typeof parsed.level === "number" && parsed.level > 0
+              ? parsed.level
+              : defaults.level,
+          writingSystem:
+            parsed.writingSystem === "hiragana" ||
+            parsed.writingSystem === "katakana" ||
+            parsed.writingSystem === "both"
+              ? parsed.writingSystem
+              : defaults.writingSystem,
+          speedSetting:
+            parsed.speedSetting === "slow" ||
+            parsed.speedSetting === "normal" ||
+            parsed.speedSetting === "fast"
+              ? parsed.speedSetting
+              : defaults.speedSetting,
+          characterStats: readStats(parsed.characterStats),
+        };
+      }
+    }
+
+    const legacyLevel = Number(localStorage.getItem("kanaGameLevel"));
+    const legacyStats = localStorage.getItem("kanaGameStats");
+    return {
+      ...defaults,
+      level: Number.isFinite(legacyLevel) && legacyLevel > 0 ? legacyLevel : 1,
+      characterStats: legacyStats ? readStats(JSON.parse(legacyStats)) : {},
+    };
+  } catch {
+    return defaults;
+  }
+};
+
+const persistState = (state: GameState): void => {
+  if (typeof localStorage === "undefined") return;
+
+  const persisted: PersistedGameState = {
+    version: 1,
+    level: state.level,
+    writingSystem: state.writingSystem,
+    speedSetting: state.speedSetting,
+    characterStats: state.characterStats,
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+};
+
+const persistedState = loadPersistedState();
+
 export const useGameStore = create<GameState>((set, get) => ({
-  // Initial state
-  level: parseInt(localStorage.getItem("kanaGameLevel") || "1"),
+  ...persistedState,
   round: 0,
   score: { correct: 0, wrong: 0 },
   elapsedTime: 0,
@@ -162,184 +175,170 @@ export const useGameStore = create<GameState>((set, get) => ({
   position: { x: 50, y: 0 },
   velocity: 0,
   feedback: null,
-  writingSystem: "hiragana",
   choices: [],
-  characterStats: {},
-  speedSetting: "normal",
-  pauseStack: [],
+  pauseReasons: [],
   lastCorrectKana: null,
 
-  // Actions
-  startGame: () => set(produce((state) => {
-    state.isPlaying = true;
-    state.score = { correct: 0, wrong: 0 };
-    state.elapsedTime = 0;
-    state.position = { x: 50, y: 0 };
-    state.velocity = 0;
-    state.feedback = null;
-  })),
+  startGame: () =>
+    set(
+      produce((state: GameState) => {
+        state.isPlaying = true;
+        state.score = { correct: 0, wrong: 0 };
+        state.elapsedTime = 0;
+        state.position = { x: 50, y: 0 };
+        state.velocity = 0;
+        state.feedback = null;
+        state.pauseReasons = [];
+        state.isGamePaused = false;
+      })
+    ),
 
-  togglePause: () => {
-    const { isGamePaused } = get();
-    set({ isGamePaused: !isGamePaused });
-  },
-
-  setPaused: (paused) => set({ isGamePaused: paused }),
-
-  updatePosition: (x, y) => set(produce((state) => {
-    if (x !== undefined) {
-      state.position.x = Math.max(0, Math.min(100, x));
-    }
-    if (y !== undefined) {
-      state.position.y = Math.max(0, Math.min(LANDING_HEIGHT, y));
-    }
-  })),
-
-  handleAnswer: (isCorrect, message, selectedKana) => set(produce((state) => {
-    state.feedback = {
-      isCorrect,
-      character: state.currentKana?.kana ?? "",
-      message: { en: message, ja: message },
-      guess: selectedKana
-        ? { kana: selectedKana, romaji: selectedKana }
-        : undefined,
-    };
-    state.score.correct += isCorrect ? 1 : 0;
-    state.score.wrong += isCorrect ? 0 : 1;
-    state.isShowingFeedback = true;
-  })),
-
-  setKana: (currentKana, choices) => set({ currentKana, choices }),
+  updatePosition: (x, y) =>
+    set(
+      produce((state: GameState) => {
+        if (x !== undefined) {
+          state.position.x = Math.max(0, Math.min(100, x));
+        }
+        if (y !== undefined) {
+          state.position.y = Math.max(0, Math.min(LANDING_HEIGHT, y));
+        }
+      })
+    ),
 
   setLevel: (level) => {
-    localStorage.setItem("kanaGameLevel", level.toString());
     set({ level });
+    persistState(get());
   },
 
-  setVelocity: (velocity) => set({ velocity }),
+  setWritingSystem: (writingSystem) => {
+    set({ writingSystem });
+    persistState(get());
+  },
 
-  setWaitingForNext: (waiting) => set({ isShowingFeedback: waiting }),
-
-  setWritingSystem: (writingSystem) => set({ writingSystem }),
+  setSpeedSetting: (speedSetting) => {
+    set({ speedSetting });
+    persistState(get());
+  },
 
   tickTimer: () => set((state) => ({ elapsedTime: state.elapsedTime + 1 })),
 
-  updateCharacterStats: (character, isCorrect) => set(produce((state) => {
-    const existing = state.characterStats[character] || { correct: 0, wrong: 0 };
-    state.characterStats[character] = {
-      correct: existing.correct + (isCorrect ? 1 : 0),
-      wrong: existing.wrong + (isCorrect ? 0 : 1),
-      lastSeen: Date.now(),
-    };
-  })),
-
   initializeRound: () => {
     const state = get();
-    const currentSet = getKanaSets(state.level, state.writingSystem)
-      .filter((k) => k.kana !== state.lastCorrectKana);
+    const round = createRound({
+      level: state.level,
+      writingSystem: state.writingSystem,
+      stats: state.characterStats,
+      lastCorrectKana: state.lastCorrectKana,
+    });
 
-    // If we filtered out all characters, fall back to the full set
-    const availableSet =
-      currentSet.length > 0
-        ? currentSet
-        : getKanaSets(state.level, state.writingSystem);
-
-    const kana = availableSet[Math.floor(Math.random() * availableSet.length)];
-    const similarChars = getSimilarCharacters(kana.kana);
-    const choices = generateChoices(
-      kana,
-      state.level,
-      state.writingSystem,
-      similarChars,
-      state.lastCorrectKana
-    );
-
-    set(produce((state) => {
-      state.currentKana = kana;
-      state.round = state.round + 1;
-      state.choices = choices;
-      state.position = { x: 50, y: 0 };
-      state.velocity = getInitialVelocity(state.speedSetting);
-      state.feedback = null;
-      state.isShowingFeedback = false;
-    }));
+    set({
+      currentKana: round.kana,
+      round: state.round + 1,
+      choices: round.choices,
+      position: { x: 50, y: 0 },
+      velocity: getInitialVelocity(state.speedSetting),
+      feedback: null,
+      isShowingFeedback: false,
+    });
   },
 
-  setSpeedSetting: (speed) => set({ speedSetting: speed }),
+  pause: (reason) =>
+    set(
+      produce((state: GameState) => {
+        if (!state.pauseReasons.includes(reason)) {
+          state.pauseReasons.push(reason);
+        }
+        state.isGamePaused = true;
+      })
+    ),
 
-  pushPause: () => set(produce((state) => {
-    state.pauseStack.push(state.isGamePaused);
-    state.isGamePaused = true;
-  })),
+  resume: (reason) =>
+    set(
+      produce((state: GameState) => {
+        state.pauseReasons = state.pauseReasons.filter(
+          (pauseReason) => pauseReason !== reason
+        );
+        state.isGamePaused = state.pauseReasons.length > 0;
+      })
+    ),
 
-  popPause: () => set(produce((state) => {
-    const wasPaused = state.pauseStack.pop() ?? false;
-    state.isGamePaused = wasPaused;
-  })),
+  toggleManualPause: () => {
+    const state = get();
+    if (state.pauseReasons.includes("manual")) {
+      state.resume("manual");
+    } else {
+      state.pause("manual");
+    }
+  },
 
-  animateFrame: () => {
-    const { isPlaying, isShowingFeedback, isGamePaused, speedSetting, velocity, position } = get();
-    
-    if (!isPlaying || isShowingFeedback || isGamePaused) {
+  animateFrame: (elapsedMilliseconds) => {
+    const state = get();
+    if (!state.isPlaying || state.isShowingFeedback || state.isGamePaused) {
       return;
     }
-    
-    const accelerationRate = ACCELERATION_RATES[speedSetting];
-    const newVelocity = velocity + accelerationRate;
-    const newY = Math.min(position.y + newVelocity, LANDING_HEIGHT);
-    
+
+    const motion = advanceMotion(
+      { y: state.position.y, velocity: state.velocity },
+      state.speedSetting,
+      elapsedMilliseconds
+    );
     set({
-      velocity: newVelocity,
-      position: {
-        ...position,
-        y: newY,
-      }
+      velocity: motion.velocity,
+      position: { ...state.position, y: motion.y },
     });
   },
 
   checkLanding: () => {
     const state = get();
     if (
-      state.position.y >= LANDING_HEIGHT &&
-      !state.isShowingFeedback &&
-      state.currentKana
+      state.position.y < LANDING_HEIGHT ||
+      state.isShowingFeedback ||
+      !state.currentKana
     ) {
-      const column = getColumnIndex(state.position.x, state.choices.length);
-      const selectedChoice = state.choices[column];
-      if (!selectedChoice) return;
-
-      const isCorrect = selectedChoice.romaji === state.currentKana.romaji;
-      const lastCorrectKana = isCorrect
-        ? state.currentKana.kana
-        : state.lastCorrectKana;
-      const message = isCorrect
-        ? {
-            en: `"${state.currentKana.romaji}" is the correct romaji!`,
-            ja: `"${state.currentKana.kana}"が正解です`,
-          }
-        : {
-            en: `"${selectedChoice.romaji}" is incorrect. The correct answer is "${state.currentKana.romaji}".`,
-            ja: `"${selectedChoice.kana}"は違います。正解は"${state.currentKana.kana}"です`,
-          };
-      
-      set(produce((state) => {
-        state.lastCorrectKana = lastCorrectKana;
-        state.isShowingFeedback = true;
-        state.feedback = {
-          isCorrect,
-          character: state.currentKana?.kana ?? "",
-          guess: selectedChoice,
-          message: {
-            en: message.en.replace(
-              /"(.+?)"/g,
-              '"<span class="romaji">$1</span>"'
-            ),
-            ja: message.ja.replace(/"/g, " "),
-          },
-        };
-        state.score.correct += isCorrect ? 1 : 0;
-        state.score.wrong += isCorrect ? 0 : 1;
-      }));
+      return;
     }
+
+    const column = getColumnIndex(state.position.x, state.choices.length);
+    const selectedChoice = state.choices[column];
+    if (!selectedChoice) return;
+
+    const currentKana = state.currentKana;
+    const isCorrect = selectedChoice.romaji === currentKana.romaji;
+    const message = isCorrect
+      ? {
+          en: `“${currentKana.romaji}” is the correct romaji!`,
+          ja: `${currentKana.kana}が正解です`,
+        }
+      : {
+          en: `“${selectedChoice.romaji}” is incorrect. The correct answer is “${currentKana.romaji}”.`,
+          ja: `${selectedChoice.kana}は違います。正解は${currentKana.kana}です`,
+        };
+
+    set(
+      produce((draft: GameState) => {
+        const existing = draft.characterStats[currentKana.kana] ?? {
+          correct: 0,
+          wrong: 0,
+        };
+        draft.characterStats[currentKana.kana] = {
+          correct: existing.correct + (isCorrect ? 1 : 0),
+          wrong: existing.wrong + (isCorrect ? 0 : 1),
+          lastSeen: Date.now(),
+        };
+        draft.lastCorrectKana = isCorrect
+          ? currentKana.kana
+          : draft.lastCorrectKana;
+        draft.isShowingFeedback = true;
+        draft.feedback = {
+          isCorrect,
+          character: currentKana.kana,
+          guess: selectedChoice,
+          message,
+        };
+        draft.score.correct += isCorrect ? 1 : 0;
+        draft.score.wrong += isCorrect ? 0 : 1;
+      })
+    );
+    persistState(get());
   },
 }));

@@ -7,15 +7,19 @@ An interactive game for learning Japanese kana characters. The game presents fal
 - Interactive falling kana characters
 - Touch and keyboard controls
 - Progress tracking and local save system
+- Adaptive practice that prioritizes unseen and frequently missed characters
 - Multiple difficulty levels
+- Hiragana, katakana, and mixed practice modes
+- Adjustable fall speed, speech, sound, and visual feedback
 - Session timer and score tracking
 - Responsive design for both desktop and mobile
+- Keyboard-accessible dialogs and reduced-motion support
 - The game includes visually similar characters as distractors to help you learn
   to distinguish between them
 
 ## Prerequisites
 
-- [Bun](https://bun.sh/) or Node.js installed on your system
+- [Bun](https://bun.sh/) installed on your system
 - Basic familiarity with terminal/command line
 
 ## Installation
@@ -29,15 +33,11 @@ cd kana-game
 2. Install dependencies:
 ```bash
 bun install
-# or if using npm
-npm install
 ```
 
 3. Start the development server:
 ```bash
 bun run dev
-# or if using npm
-npm run dev
 ```
 
 4. Open your browser and navigate to `http://localhost:5173` (or the URL shown in your terminal)
@@ -55,7 +55,7 @@ npm run dev
   - Tap the pause button to pause the game
 
 - **Gameplay:**
-  - A hiragana character falls from the top of the screen
+  - A kana character falls from the top of the screen
   - Guide it to the column with the matching romaji (romanized) pronunciation
   - Correct matches increase your score
   - The game saves your progress locally
@@ -76,16 +76,20 @@ npm run dev
 ```text
 kana-game/
 ├── index.html
+├── bunfig.toml
 ├── package.json
-├── postcss.config.js
 ├── tailwind.config.js
 ├── vite.config.js
 └── src/
-    ├── App.jsx
-    ├── main.jsx
+    ├── App.tsx
+    ├── main.tsx
     ├── index.css
-    └── components/
-        └── KanaGame.jsx
+    ├── components/
+    ├── effects/
+    ├── game/
+    ├── hooks/
+    ├── kana/
+    └── store/
 ```
 
 ## Technology Stack
@@ -93,6 +97,7 @@ kana-game/
 - [React](https://reactjs.org/) - UI framework
 - [Vite](https://vitejs.dev/) - Build tool and development server
 - [Tailwind CSS](https://tailwindcss.com/) - Utility-first CSS framework
+- [Zustand](https://zustand.docs.pmnd.rs/) - Game state management
 - [Lucide React](https://lucide.dev/) - Icon components
 
 ## Development
@@ -102,19 +107,13 @@ The project uses Vite for fast development with HMR (Hot Module Replacement). Al
 To build for production:
 ```bash
 bun run build
-# or if using npm
-npm run build
 ```
 
 ## Future Enhancements
 
 Planned features and improvements:
 
-- Additional kana sets (katakana, compound characters)
-- Sound effects for feedback
-- Particle effects for correct/incorrect answers
 - Statistics tracking and performance graphs
-- Customizable game speed
 - Challenge modes
 - Multi-language support
 

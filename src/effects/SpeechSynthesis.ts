@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { 
-  getVoiceProvider,
-  VoiceProvider
-} from "speech-provider";
+import type { VoiceProvider } from "speech-provider";
 
 export interface VoiceOption {
   id: string;
@@ -125,6 +122,7 @@ export const useSpeechSynthesis = () => {
   useEffect(() => {
     const initProvider = async () => {
       // Initialize the voice provider
+      const { getVoiceProvider } = await import("speech-provider");
       const provider = getVoiceProvider({
         elevenLabsApiKey: apiKey || null
       });

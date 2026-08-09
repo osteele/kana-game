@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { basicKana, compoundKana, dakutenKana, handakutenKana } from '../kana/kana';
 
 type KanaStatus = 'current' | 'previous' | 'upcoming' | null;
@@ -10,6 +10,10 @@ interface GojuuonProps {
 
 const Gojuuon: React.FC<GojuuonProps> = ({ getCharacterStatus, writingSystem }) => {
   const [activeSystem, setActiveSystem] = useState<'hiragana' | 'katakana'>('hiragana');
+
+  useEffect(() => {
+    if (writingSystem !== 'both') setActiveSystem(writingSystem);
+  }, [writingSystem]);
 
   const getStatusColor = (status: KanaStatus) => {
     switch (status) {

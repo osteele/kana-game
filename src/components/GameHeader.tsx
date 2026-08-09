@@ -44,7 +44,7 @@ export const GameHeader = ({
         <button
           onClick={onTogglePause}
           className="p-2 rounded hover:bg-gray-100"
-          tabIndex={-1}
+          aria-label={isGamePaused ? "Resume game" : "Pause game"}
         >
           {isGamePaused ? (
             <Play className="w-5 h-5" />
@@ -63,6 +63,7 @@ export const GameHeader = ({
       <button
         onClick={onToggleSettings}
         className="p-2 rounded hover:bg-gray-100"
+        aria-label="Settings"
       >
         <SettingsIcon className="w-5 h-5" />
       </button>

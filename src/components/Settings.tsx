@@ -4,6 +4,7 @@ import { VoiceOption } from '../effects/SpeechSynthesis';
 import Gojuuon from './Gojuuon';
 import { useState } from 'react';
 import { Eye, EyeOff, ExternalLink } from 'lucide-react';
+import { AccessibleDialog } from './AccessibleDialog';
 
 const Settings = ({
   level,
@@ -48,19 +49,20 @@ const Settings = ({
     const currentKana = getKanaSets(level, writingSystem).find(k => k.romaji === romaji);
     const previousKana = getKanaSets(level - 1, writingSystem).find(k => k.romaji === romaji);
 
-    if (currentKana) return 'current';
     if (previousKana) return 'previous';
+    if (currentKana) return 'current';
     return 'upcoming';
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white p-6 rounded-lg max-w-2xl w-full m-4 max-h-[90vh] overflow-y-auto">
+    <AccessibleDialog labelledBy="settings-dialog-title" onClose={onClose}>
+      <div className="w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl max-h-[90vh]">
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-bold">Settings</h2>
+          <h2 id="settings-dialog-title" className="text-xl font-bold">Settings</h2>
           <button
             onClick={onClose}
             className="text-gray-500 hover:text-gray-700"
+            aria-label="Close settings"
           >
             ✕
           </button>
@@ -71,8 +73,9 @@ const Settings = ({
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="flex items-center space-x-4">
-                <label className="min-w-24">Level:</label>
+                <label htmlFor="settings-level" className="min-w-24">Level:</label>
                 <select
+                  id="settings-level"
                   value={level}
                   onChange={(e) => setLevel(Number(e.target.value))}
                   className="p-2 border rounded flex-grow"
@@ -86,8 +89,9 @@ const Settings = ({
               </div>
 
               <div className="flex items-center space-x-4">
-                <label className="min-w-24">Writing System:</label>
+                <label htmlFor="settings-writing-system" className="min-w-24">Writing System:</label>
                 <select
+                  id="settings-writing-system"
                   value={writingSystem}
                   onChange={(e) => setWritingSystem(e.target.value.toLowerCase() as CharacterSet)}
                   className="p-2 border rounded flex-grow"
@@ -99,8 +103,9 @@ const Settings = ({
               </div>
 
               <div className="flex items-center space-x-4">
-                <label className="min-w-24">Game Speed:</label>
+                <label htmlFor="settings-speed" className="min-w-24">Game Speed:</label>
                 <select
+                  id="settings-speed"
                   value={speedSetting}
                   onChange={(e) => setSpeedSetting(e.target.value as 'slow' | 'normal' | 'fast')}
                   className="p-2 border rounded flex-grow"
@@ -112,8 +117,9 @@ const Settings = ({
               </div>
 
               <div className="flex items-center space-x-4">
-                <label className="min-w-24">Speech:</label>
+                <label htmlFor="settings-speech" className="min-w-24">Speech:</label>
                 <select
+                  id="settings-speech"
                   value={speechEnabled ? 'enabled' : 'disabled'}
                   onChange={(e) => {
                     const enabled = e.target.value === 'enabled';
@@ -135,8 +141,9 @@ const Settings = ({
               
               {/* Voice selector */}
               <div className="flex items-center space-x-4 mb-3">
-                <label className="min-w-24">Voice:</label>
+                <label htmlFor="settings-voice" className="min-w-24">Voice:</label>
                 <select
+                  id="settings-voice"
                   value={selectedVoice}
                   onChange={(e) => {
                     const newVoice = e.target.value;
@@ -247,10 +254,11 @@ const Settings = ({
               {/* ElevenLabs API Key */}
               <div className="mt-4">
                 <div className="flex items-start mb-2">
-                  <label className="min-w-24 mt-2">ElevenLabs API Key:</label>
+                  <label htmlFor="settings-api-key" className="min-w-24 mt-2">ElevenLabs API Key:</label>
                   <div className="flex-grow space-y-2">
                     <div className="flex items-center">
                       <input
+                        id="settings-api-key"
                         type={showApiKey ? "text" : "password"}
                         value={apiKey}
                         onChange={(e) => setApiKey(e.target.value)}
@@ -320,7 +328,7 @@ const Settings = ({
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleDialog>
   );
 };
 

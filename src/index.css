@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@config "../tailwind.config.js";
+@import "tailwindcss";
 
 body {
   margin: 0;
@@ -18,4 +17,20 @@ body {
   border-radius: 0.2em;
   font-size: 1.1em;
   font-family: monospace;
+}
+
+:focus-visible {
+  outline: 3px solid rgb(59 130 246);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

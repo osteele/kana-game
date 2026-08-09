@@ -15,7 +15,8 @@ export interface FallenCharacter {
 export const useFallingCharacters = (
   isPlaying: boolean,
   isGamePaused: boolean,
-  isShowingFeedback: boolean
+  isShowingFeedback: boolean,
+  reducedMotion: boolean
 ) => {
   const [fallenCharacters, setFallenCharacters] = useState<FallenCharacter[]>(
     []
@@ -23,7 +24,7 @@ export const useFallingCharacters = (
   const [driftOffset, setDriftOffset] = useState({ x: 0, phase: 0 });
 
   useEffect(() => {
-    if (!isPlaying || isGamePaused) return;
+    if (!isPlaying || isGamePaused || reducedMotion) return;
 
     let animationFrame: number;
     let previousTime: number | null = null;
@@ -59,10 +60,19 @@ export const useFallingCharacters = (
 
     animationFrame = requestAnimationFrame(animateFrame);
     return () => cancelAnimationFrame(animationFrame);
-  }, [isPlaying, isGamePaused, isShowingFeedback]);
+  }, [isPlaying, isGamePaused, isShowingFeedback, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setDriftOffset({ x: 0, phase: 0 });
+      setFallenCharacters([]);
+    }
+  }, [reducedMotion]);
 
   const addFallenCharacter = useCallback(
     (kana: string, x: number, isCorrect: boolean) => {
+      if (reducedMotion) return;
+
       const initialX = x;
       setFallenCharacters((prev) => [
         ...prev,
@@ -79,7 +89,7 @@ export const useFallingCharacters = (
         },
       ]);
     },
-    []
+    [reducedMotion]
   );
 
   return {
