@@ -131,9 +131,9 @@ export const useSpeechSynthesis = () => {
       
       // If we have an ElevenLabs API key, fetch available voices
       if (apiKey) {
-        // Get all voices, not just Japanese ones
+        // Get Japanese voices for this game
         const allVoices = await provider.getVoices({ 
-          lang: "", 
+          lang: "ja-JP", 
           minVoices: 1 
         });
         
@@ -215,7 +215,11 @@ export const useSpeechSynthesis = () => {
         if (voice) {
           // Create and play the utterance
           const utterance = voice.createUtterance(text);
-          utterance.start();
+          try {
+            await utterance.start();
+          } catch (error) {
+            console.error("Unable to synthesize kana:", error);
+          }
         }
       }
     },
@@ -265,9 +269,9 @@ export const useSpeechSynthesis = () => {
           speechSynth.speak(utterance);
         }
       } else if (providerType === "elevenlabs" && apiKey && voiceProvider) {
-        // Get all voices
+        // Get Japanese voices
         const voices = await voiceProvider.getVoices({ 
-          lang: "", 
+          lang: "ja-JP", 
           minVoices: 1 
         });
         
@@ -277,7 +281,11 @@ export const useSpeechSynthesis = () => {
         if (voice) {
           // Create and play the utterance
           const utterance = voice.createUtterance(sampleText);
-          utterance.start();
+          try {
+            await utterance.start();
+          } catch (error) {
+            console.error("Unable to synthesize the voice sample:", error);
+          }
         }
       }
     },

@@ -21,7 +21,7 @@
     "lucide-react": "^1.30.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "speech-provider": "0.1.2",
+    "speech-provider": "0.2.1",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
