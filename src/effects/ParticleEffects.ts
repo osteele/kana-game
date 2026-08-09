@@ -1,32 +1,33 @@
 import type { ISourceOptions } from "@tsparticles/engine";
 
-export type ParticleEffectType = 'success' | 'failure' | 'roundComplete';
+export type ParticleEffectType = "success" | "failure" | "roundComplete";
 export const PARTICLE_CONFIGS: Record<ParticleEffectType, ISourceOptions> = {
   success: {
     preset: "confetti",
     fullScreen: { enable: true },
     particles: {
-      number: { value: 50 },
-      life: { duration: { value: 2 } }
-    }
+      color: { value: ["#b54735", "#c18d3f", "#294b63"] },
+      number: { value: 12 },
+      life: { duration: { value: 0.8 } },
+    },
   } as ISourceOptions,
   failure: {
     preset: "confetti",
     fullScreen: { enable: true },
     particles: {
-      color: { value: "#ff0000" },
-      number: { value: 30 },
-      life: { duration: { value: 1.5 } }
-    }
+      color: { value: "#b54735" },
+      number: { value: 6 },
+      life: { duration: { value: 0.6 } },
+    },
   } as ISourceOptions,
   roundComplete: {
     preset: "fireworks",
     fullScreen: { enable: true },
     particles: {
-      number: { value: 10 },
-      life: { duration: { value: 3 } }
-    }
-  } as ISourceOptions
+      number: { value: 8 },
+      life: { duration: { value: 3 } },
+    },
+  } as ISourceOptions,
 };
 
 let particlesReady: Promise<
@@ -55,7 +56,7 @@ export const playParticleEffect = async (
     id: `${type}Particles`,
     options: PARTICLE_CONFIGS[type],
   });
-  const duration = type === "roundComplete" ? 5000 : 2000;
+  const duration = type === "roundComplete" ? 4000 : 900;
 
   if (container) {
     setTimeout(() => container.destroy(), duration);

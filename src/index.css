@@ -3,11 +3,92 @@
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: 'Zen Kaku Gothic New', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
+  color: #243746;
+  background: #f2eee6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+select {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled {
+  cursor: default;
+}
+
+.font-display {
+  font-family: 'Yusei Magic', 'Zen Kaku Gothic New', sans-serif;
+}
+
+.paper-background {
+  background:
+    radial-gradient(circle at 12% 12%, rgb(255 255 255 / 75%), transparent 30%),
+    radial-gradient(circle at 88% 18%, rgb(187 206 212 / 30%), transparent 26%),
+    linear-gradient(135deg, #f7f3eb 0%, #eee8dc 100%);
+}
+
+.paper-background::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  opacity: 0.25;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgb(77 61 43 / 3%) 3px,
+    rgb(77 61 43 / 3%) 4px
+  );
+}
+
+.game-board-pattern {
+  opacity: 0.5;
+  background-image:
+    linear-gradient(rgb(41 75 99 / 4%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(41 75 99 / 4%) 1px, transparent 1px),
+    radial-gradient(circle at 50% 0%, rgb(255 255 255 / 80%), transparent 55%);
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #ded5c8;
+  border-radius: 9999px;
+  background: rgb(255 253 248 / 85%);
+  padding: 0.35rem 0.65rem;
+  color: #445761;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.icon-button {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  color: #294b63;
+  transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.icon-button:hover {
+  background: #e7ecee;
+  transform: translateY(-1px);
+}
+
+.icon-button svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .romaji {
@@ -20,7 +101,7 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid rgb(59 130 246);
+  outline: 3px solid #b54735;
   outline-offset: 2px;
 }
 

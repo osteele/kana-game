@@ -6,28 +6,33 @@ import {
   useRef,
   useState,
 } from "react";
+
 import { useFallingCharacters } from "../effects/FallingCharacters";
 import { useGameAudio } from "../effects/GameSound";
 import {
-  playParticleEffect,
   ParticleEffectType,
+  playParticleEffect,
 } from "../effects/ParticleEffects";
 import { useSpeechSynthesis } from "../effects/SpeechSynthesis";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import {
-  getColumnIndex,
-  ROUND_COMPLETE_THRESHOLD,
-  useGameStore,
-} from "../store/gameStore";
+import { getKanaSets } from "../kana/kana";
+import { getColumnIndex, useGameStore } from "../store/gameStore";
 import { AnswerColumns } from "./AnswerColumns";
 import { GameHeader } from "./GameHeader";
 import { HelpModal } from "./HelpModal";
+import { ModeSelect } from "./ModeSelect";
+import { ProgressPanel } from "./ProgressPanel";
+import { RoundSummary } from "./RoundSummary";
+import { TypeAnswer } from "./TypeAnswer";
 
 const Settings = lazy(() => import("./Settings"));
 
 const ErrorAlert = ({ message }: { message: string }) => (
-  <div role="alert" className="alert alert-error mb-4">
-    <span>{message}</span>
+  <div
+    role="alert"
+    className="mb-4 rounded-xl border border-[#d9a99f] bg-[#fff0ec] p-3 text-[#8f382b]"
+  >
+    {message}
   </div>
 );
 
@@ -35,78 +40,28 @@ const KanaGame = () => {
   const gameStore = useGameStore();
   const [showHelp, setShowHelp] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showKanaDetails, setShowKanaDetails] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const processedFeedbackRef = useRef<object | null>(null);
+  const processedRoundCompleteRef = useRef(false);
   const windowPauseActiveRef = useRef(false);
-
-  const [error, setError] = useState<string | null>(null);
-  const [showKanaDetails, setShowKanaDetails] = useState(false);
-  
-  // Animation frame reference
   const animationFrameRef = useRef<number | null>(null);
   const previousAnimationTimeRef = useRef<number | null>(null);
-
-  // Animation loop
-  const animate = useCallback((time: number) => {
-    const previousTime = previousAnimationTimeRef.current;
-    previousAnimationTimeRef.current = time;
-    gameStore.animateFrame(previousTime === null ? 0 : time - previousTime);
-    gameStore.checkLanding();
-    animationFrameRef.current = requestAnimationFrame(animate);
-  }, []);
-
-  // Handle animation lifecycle
-  useEffect(() => {
-    if (gameStore.isPlaying) {
-      previousAnimationTimeRef.current = null;
-      animationFrameRef.current = requestAnimationFrame(animate);
-    }
-    return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-    };
-  }, [gameStore.isPlaying, animate]);
-
-  // Start game timer
-  useEffect(() => {
-    if (gameStore.isPlaying && !gameStore.isGamePaused) {
-      timerRef.current = setInterval(() => {
-        gameStore.tickTimer();
-      }, 1000);
-    }
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    };
-  }, [gameStore.isPlaying, gameStore.isGamePaused]);
-
   const gameAudio = useGameAudio();
   const reducedMotion = useReducedMotion();
 
-  const triggerParticleEffect = useCallback((type: ParticleEffectType) => {
-    if (reducedMotion) return;
-
-    playParticleEffect(type).catch((err) => {
-        // Let errors propagate to the console for debugging
-        console.error("Particle effect error:", err);
-        // But also show a user-friendly message
-        setError("Failed to display particle effects. See console for details.");
-      });
-  }, [reducedMotion]);
-
-  const { 
-    speechEnabled, 
-    setSpeechEnabled, 
+  const {
+    speechEnabled,
+    setSpeechEnabled,
     speakKana,
     apiKey,
     setApiKey,
     availableVoices,
     selectedVoice,
     setSelectedVoice,
-    speakSample
+    speakSample,
   } = useSpeechSynthesis();
 
   const { fallenCharacters, driftOffset, addFallenCharacter } =
@@ -117,304 +72,269 @@ const KanaGame = () => {
       reducedMotion
     );
 
+  const animate = useCallback((time: number) => {
+    const previousTime = previousAnimationTimeRef.current;
+    previousAnimationTimeRef.current = time;
+    const state = useGameStore.getState();
+    state.animateFrame(previousTime === null ? 0 : time - previousTime);
+    state.checkLanding();
+    animationFrameRef.current = requestAnimationFrame(animate);
+  }, []);
+
   useEffect(() => {
-    if (!gameStore.feedback) {
+    if (gameStore.isPlaying) {
+      previousAnimationTimeRef.current = null;
+      animationFrameRef.current = requestAnimationFrame(animate);
+    }
+    return () => {
+      if (animationFrameRef.current !== null) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [gameStore.isPlaying, animate]);
+
+  useEffect(() => {
+    if (gameStore.isPlaying && !gameStore.isGamePaused) {
+      timerRef.current = setInterval(() => {
+        useGameStore.getState().tickTimer();
+      }, 1000);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [gameStore.isPlaying, gameStore.isGamePaused]);
+
+  const triggerParticleEffect = useCallback(
+    (type: ParticleEffectType) => {
+      if (reducedMotion) return;
+      playParticleEffect(type).catch((particleError: unknown) => {
+        console.error("Particle effect error:", particleError);
+        setError("The celebration effect could not be displayed.");
+      });
+    },
+    [reducedMotion]
+  );
+
+  useEffect(() => {
+    if (
+      gameStore.gameMode === "learn" &&
+      gameStore.currentKana &&
+      !gameStore.isShowingFeedback
+    ) {
+      speakKana(gameStore.currentKana.kana);
+    }
+  }, [gameStore.currentKana, gameStore.gameMode, gameStore.isShowingFeedback, speakKana]);
+
+  useEffect(() => {
+    const feedback = gameStore.feedback;
+    if (!feedback) {
       processedFeedbackRef.current = null;
       return;
     }
-
     if (
-      gameStore.feedback === processedFeedbackRef.current ||
+      feedback === processedFeedbackRef.current ||
       !gameStore.currentKana
     ) {
       return;
     }
 
-    processedFeedbackRef.current = gameStore.feedback;
+    processedFeedbackRef.current = feedback;
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
 
-    if (gameStore.feedback && gameStore.currentKana) {
-      if (feedbackTimerRef.current) {
-        clearTimeout(feedbackTimerRef.current);
-      }
+    const column = getColumnIndex(
+      gameStore.position.x,
+      gameStore.choices.length
+    );
+    addFallenCharacter(
+      gameStore.currentKana.kana,
+      column * 20 + 10,
+      feedback.isCorrect
+    );
+    speakKana(feedback.message.ja);
 
-      const column = getColumnIndex(
-        gameStore.position.x,
-        gameStore.choices.length
-      );
-      const initialX = column * 20 + 10;
-      addFallenCharacter(
-        gameStore.currentKana.kana,
-        initialX,
-        gameStore.feedback.isCorrect
-      );
-
-      if (gameStore.feedback?.isCorrect) {
-        speakKana(gameStore.feedback.message.ja);
-        gameAudio.playSuccess();
-        triggerParticleEffect("success");
-
-        if (
-          gameStore.score.correct > 0 &&
-          gameStore.score.correct % ROUND_COMPLETE_THRESHOLD === 0
-        ) {
-          gameAudio.playRoundComplete();
-          triggerParticleEffect("roundComplete");
-        }
-      } else {
-        const guess = gameStore.feedback?.guess?.kana;
-        if (guess) {
-          speakKana(gameStore.feedback.message.ja);
-        }
-        gameAudio.playFailure();
-        triggerParticleEffect("failure");
-      }
-
-      const isRoundComplete =
-        gameStore.feedback.isCorrect &&
-        gameStore.score.correct > 0 &&
-        gameStore.score.correct % ROUND_COMPLETE_THRESHOLD === 0;
-
-      // Keep milestone feedback visible for the duration of the fireworks.
-      feedbackTimerRef.current = setTimeout(() => {
-        feedbackTimerRef.current = null;
-        const currentState = useGameStore.getState();
-        if (currentState.isPlaying) {
-          currentState.initializeRound();
-        }
-      }, isRoundComplete ? 5000 : 2000);
+    if (feedback.isCorrect) {
+      gameAudio.playSuccess();
+      triggerParticleEffect("success");
+    } else {
+      gameAudio.playFailure();
+      triggerParticleEffect("failure");
     }
-  }, [gameStore.feedback, speakKana, addFallenCharacter]);
+
+    if (gameStore.isRoundComplete) return;
+
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
+      const state = useGameStore.getState();
+      if (state.isPlaying && !state.isRoundComplete) state.initializeRound();
+    }, feedback.isCorrect ? 1200 : 2200);
+  }, [
+    addFallenCharacter,
+    gameAudio,
+    gameStore.choices.length,
+    gameStore.currentKana,
+    gameStore.feedback,
+    gameStore.isRoundComplete,
+    gameStore.position.x,
+    speakKana,
+    triggerParticleEffect,
+  ]);
+
+  useEffect(() => {
+    if (!gameStore.isRoundComplete) {
+      processedRoundCompleteRef.current = false;
+      return;
+    }
+    if (processedRoundCompleteRef.current) return;
+
+    processedRoundCompleteRef.current = true;
+    gameAudio.playRoundComplete();
+    triggerParticleEffect("roundComplete");
+  }, [gameAudio, gameStore.isRoundComplete, triggerParticleEffect]);
 
   useEffect(
     () => () => {
-      if (feedbackTimerRef.current) {
-        clearTimeout(feedbackTimerRef.current);
-      }
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     },
     []
   );
 
-  const findNextColumnByLetter = (
-    currentX: number,
-    letter: string,
-    choices: { romaji: string }[]
-  ): number | null => {
-    // Convert letter to lowercase for case-insensitive matching
-    letter = letter.toLowerCase();
+  const advanceFromFeedback = useCallback(() => {
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    const state = useGameStore.getState();
+    if (!state.isRoundComplete) state.initializeRound();
+  }, []);
 
-    // Find all matching columns
-    const matchingColumns = choices
-      .map((choice, index) => ({ index, romaji: choice.romaji }))
-      .filter(({ romaji }) => romaji.toLowerCase().startsWith(letter));
-
-    if (matchingColumns.length === 0) return null;
-
-    // Get current column index (0-4)
-    const currentColumn = getColumnIndex(currentX, choices.length);
-
-    // Find the next matching column after the current one
-    const nextMatch = matchingColumns.find(
-      ({ index }) => index > currentColumn
-    );
-
-    // If found, return that column, otherwise return the first matching column
-    return nextMatch ? nextMatch.index : matchingColumns[0].index;
-  };
-
-  // Handle keyboard input
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!gameStore.isPlaying || showHelp || showSettings) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const state = useGameStore.getState();
+      if (!state.isPlaying || showHelp || showSettings) return;
 
-      if (gameStore.isGamePaused) {
-        if (e.key === " ") {
-          gameStore.resume("manual");
-          e.preventDefault();
+      if (state.isGamePaused) {
+        if (event.key === " " && state.pauseReasons.includes("manual")) {
+          state.resume("manual");
+          event.preventDefault();
         }
         return;
       }
 
-      if (gameStore.isShowingFeedback) {
-        if ([" ", "Enter", "ArrowDown"].includes(e.key)) {
-          if (feedbackTimerRef.current) {
-            clearTimeout(feedbackTimerRef.current);
-            feedbackTimerRef.current = null;
-          }
-          gameStore.initializeRound();
-          e.preventDefault();
+      if (state.isShowingFeedback) {
+        if ([" ", "Enter", "ArrowDown"].includes(event.key)) {
+          advanceFromFeedback();
+          event.preventDefault();
         }
         return;
       }
 
-      switch (e.key) {
-        case "ArrowLeft":
-          gameStore.updatePosition(
-            Math.max(0, gameStore.position.x - 5),
-            gameStore.position.y
-          );
-          break;
-        case "ArrowRight":
-          gameStore.updatePosition(gameStore.position.x + 5);
-          break;
-        case "1":
-        case "2":
-        case "3":
-        case "4":
-        case "5":
-          const columnIndex = parseInt(e.key) - 1;
-          const targetX = columnIndex * 20 + 10;
-          gameStore.updatePosition(targetX);
-          break;
-        case " ":
-        case "Enter":
-        case "ArrowDown":
-          gameStore.updatePosition(undefined, 80);
-          e.preventDefault();
-          break;
-        default:
-          // Handle letter keys
-          if (e.key.length === 1 && /^[a-zA-Z]$/.test(e.key)) {
-            const nextColumn = findNextColumnByLetter(
-              gameStore.position.x,
-              e.key,
-              gameStore.choices
-            );
-            if (nextColumn !== null) {
-              const targetX = nextColumn * 20 + 10;
-              gameStore.updatePosition(targetX);
-            }
-          }
-          break;
+      if (state.gameMode === "type") return;
+
+      if (event.key === "ArrowLeft") {
+        state.updatePosition(state.position.x - 5);
+      } else if (event.key === "ArrowRight") {
+        state.updatePosition(state.position.x + 5);
+      } else if (["1", "2", "3", "4", "5"].includes(event.key)) {
+        state.updatePosition((Number(event.key) - 1) * 20 + 10);
+      } else if ([" ", "Enter", "ArrowDown"].includes(event.key)) {
+        state.updatePosition(undefined, 80);
+        event.preventDefault();
+      } else if (/^[a-zA-Z]$/.test(event.key)) {
+        const letter = event.key.toLowerCase();
+        const currentColumn = getColumnIndex(
+          state.position.x,
+          state.choices.length
+        );
+        const matches = state.choices
+          .map((choice, index) => ({ choice, index }))
+          .filter(({ choice }) => choice.romaji.startsWith(letter));
+        const next =
+          matches.find(({ index }) => index > currentColumn) ?? matches[0];
+        if (next) state.updatePosition(next.index * 20 + 10);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    gameStore.isPlaying,
-    gameStore.isShowingFeedback,
-    gameStore.isGamePaused,
-    gameStore.position,
-    gameStore.choices,
-    showHelp,
-    showSettings
-  ]);
+  }, [advanceFromFeedback, showHelp, showSettings]);
 
-  // Handle column click/tap
   const handleColumnClick = (index: number) => {
-    if (!gameStore.isPlaying || gameStore.isShowingFeedback || gameStore.isGamePaused)
+    const state = useGameStore.getState();
+    if (
+      !state.isPlaying ||
+      state.isShowingFeedback ||
+      state.isGamePaused
+    ) {
       return;
-    const targetX = index * 20 + 10; // 20% per column, centered at 10%
-
-    // Get current column based on x position
-    const currentColumn = getColumnIndex(
-      gameStore.position.x,
-      gameStore.choices.length
-    );
-
-    if (currentColumn === index) {
-      // If clicking current column, drop to bottom
-      gameStore.updatePosition(targetX, 80);
-    } else {
-      // If clicking different column, just move horizontally
-      gameStore.updatePosition(targetX);
     }
+    const targetX = index * 20 + 10;
+    const currentColumn = getColumnIndex(
+      state.position.x,
+      state.choices.length
+    );
+    state.updatePosition(targetX, currentColumn === index ? 80 : undefined);
   };
 
   const startGame = useCallback(() => {
-    // Let errors propagate to console for debugging
     gameAudio.initializeAudio();
-    gameStore.startGame();
-    gameStore.initializeRound();
+    useGameStore.getState().startGame();
     setError(null);
-  }, [gameAudio, gameStore]);
+  }, [gameAudio]);
 
   const togglePause = useCallback(() => {
     useGameStore.getState().toggleManualPause();
   }, []);
 
   const toggleSettings = useCallback(() => {
-    if (!showSettings) {
-      gameStore.pause("settings");
-    } else {
-      gameStore.resume("settings");
-    }
-    setShowSettings(!showSettings);
+    const state = useGameStore.getState();
+    if (!showSettings) state.pause("settings");
+    else state.resume("settings");
+    setShowSettings((visible) => !visible);
   }, [showSettings]);
 
   const toggleHelp = useCallback(() => {
-    if (!showHelp) {
-      gameStore.pause("help");
-    } else {
-      gameStore.resume("help");
-    }
-    setShowHelp(!showHelp);
+    const state = useGameStore.getState();
+    if (!showHelp) state.pause("help");
+    else state.resume("help");
+    setShowHelp((visible) => !visible);
   }, [showHelp]);
 
-  // Add global keyboard handlers for help
   useEffect(() => {
-    const handleGlobalKeys = (e: KeyboardEvent) => {
-      switch (e.key) {
-        case "?":
-          if (!showSettings) {
-            toggleHelp();
-          }
-          break;
-        case "Escape":
-          if (showHelp) {
-            toggleHelp();
-          } else if (showSettings) {
-            toggleSettings();
-          }
-          break;
+    const handleGlobalKeys = (event: KeyboardEvent) => {
+      if (event.key === "?" && !showSettings) toggleHelp();
+      if (event.key === "Escape") {
+        if (showHelp) toggleHelp();
+        else if (showSettings) toggleSettings();
       }
     };
-
     window.addEventListener("keydown", handleGlobalKeys);
     return () => window.removeEventListener("keydown", handleGlobalKeys);
   }, [showHelp, showSettings, toggleHelp, toggleSettings]);
 
   useEffect(() => {
     const pauseForWindowState = () => {
-      const currentState = useGameStore.getState();
-      if (!currentState.isPlaying || windowPauseActiveRef.current) return;
-
+      const state = useGameStore.getState();
+      if (!state.isPlaying || windowPauseActiveRef.current) return;
       windowPauseActiveRef.current = true;
-      currentState.pause("window");
+      state.pause("window");
     };
-
     const resumeFromWindowState = () => {
       if (!windowPauseActiveRef.current) return;
-
       windowPauseActiveRef.current = false;
       useGameStore.getState().resume("window");
     };
-
     const handleVisibilityChange = () => {
-      if (document.hidden) {
-        pauseForWindowState();
-      } else if (document.hasFocus()) {
-        resumeFromWindowState();
-      }
+      if (document.hidden) pauseForWindowState();
+      else if (document.hasFocus()) resumeFromWindowState();
     };
 
-    const handleFocus = () => {
-      if (!document.hidden) resumeFromWindowState();
-    };
-
-    const handleBlur = () => pauseForWindowState();
-
-    // Add all event listeners
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
-
-    // Clean up
+    window.addEventListener("focus", resumeFromWindowState);
+    window.addEventListener("blur", pauseForWindowState);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
-
+      window.removeEventListener("focus", resumeFromWindowState);
+      window.removeEventListener("blur", pauseForWindowState);
       if (windowPauseActiveRef.current) {
         windowPauseActiveRef.current = false;
         useGameStore.getState().resume("window");
@@ -422,146 +342,186 @@ const KanaGame = () => {
     };
   }, []);
 
+  const practiceKana = getKanaSets(
+    gameStore.level,
+    gameStore.writingSystem
+  );
+
   return (
-    <div className="w-full h-full max-w-2xl mx-auto p-2 sm:p-4 select-none">
-      {/* Add particle containers */}
-      <div
-        id="successParticles"
-        className="fixed inset-0 pointer-events-none z-50"
-      />
-      <div
-        id="failureParticles"
-        className="fixed inset-0 pointer-events-none z-50"
-      />
-      <div
-        id="roundCompleteParticles"
-        className="fixed inset-0 pointer-events-none z-50"
-      />
+    <main className="min-h-screen overflow-hidden px-3 py-4 text-[#243746] sm:px-5 sm:py-6">
+      <div className="pointer-events-none fixed inset-0 -z-10 paper-background" />
+      <div className="mx-auto w-full max-w-5xl">
+        <GameHeader
+          elapsedTime={gameStore.elapsedTime}
+          score={gameStore.score}
+          roundProgress={gameStore.roundProgress}
+          streak={gameStore.streak}
+          gameMode={gameStore.gameMode}
+          isPlaying={gameStore.isPlaying}
+          isGamePaused={gameStore.isGamePaused}
+          onTogglePause={togglePause}
+          onToggleHelp={toggleHelp}
+          onToggleSettings={toggleSettings}
+        />
 
-      {/* Replace header with GameHeader component */}
-      <GameHeader
-        elapsedTime={gameStore.elapsedTime}
-        score={gameStore.score}
-        isPlaying={gameStore.isPlaying}
-        isGamePaused={gameStore.isGamePaused}
-        onTogglePause={togglePause}
-        onToggleHelp={toggleHelp}
-        onToggleSettings={toggleSettings}
-      />
-
-      {error && <ErrorAlert message={error} />}
-
-      {/* Replace help modal with HelpModal component */}
-      {showHelp && <HelpModal onClose={toggleHelp} />}
-
-      {/* Settings panel */}
-      {showSettings && (
-        <Suspense fallback={null}>
-          <Settings
-            level={gameStore.level}
-            setLevel={gameStore.setLevel}
-            writingSystem={gameStore.writingSystem}
-            setWritingSystem={gameStore.setWritingSystem}
-            showKanaDetails={showKanaDetails}
-            setShowKanaDetails={setShowKanaDetails}
-            speedSetting={gameStore.speedSetting}
-            setSpeedSetting={gameStore.setSpeedSetting}
-            speechEnabled={speechEnabled}
-            setSpeechEnabled={setSpeechEnabled}
-            apiKey={apiKey}
-            setApiKey={setApiKey}
-            availableVoices={availableVoices}
-            selectedVoice={selectedVoice}
-            setSelectedVoice={setSelectedVoice}
-            speakSample={speakSample}
-            onClose={toggleSettings}
-          />
-        </Suspense>
-      )}
-
-      {/* Game Area */}
-      {!gameStore.isPlaying ? (
-        <div className="text-center mt-20">
-          <button
-            onClick={startGame}
-            className="px-6 py-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600"
+        {error && <ErrorAlert message={error} />}
+        {showHelp && <HelpModal onClose={toggleHelp} />}
+        {showSettings && (
+          <Suspense
+            fallback={
+              <div role="status" className="text-center text-sm text-[#65717a]">
+                Opening settings…
+              </div>
+            }
           >
-            Start Game
-          </button>
-        </div>
-      ) : (
-        <div className="relative w-full h-[500px] border-2 border-gray-200 rounded overflow-hidden">
-          {/* Falling Kana */}
-          {gameStore.currentKana && (
-            <div
-              className={`
-                absolute text-4xl transform -translate-x-1/2 z-20
-                ${
-                  gameStore.isShowingFeedback && gameStore.feedback?.isCorrect
-                    ? "text-green-600"
-                    : gameStore.isShowingFeedback
-                    ? "text-red-600"
-                    : "bg-gradient-to-br from-[#2d5a27] to-[#8B4513] bg-clip-text text-transparent"
-                }
-                font-bold drop-shadow-md
-                transition-[left] duration-300 ease-in-out
-              `}
-              style={{
-                left: `${gameStore.position.x + driftOffset.x}%`,
-                top: `calc(${gameStore.position.y}% - 3rem)`,
-                transform: "translateX(-50%)",
-              }}
-            >
-              {gameStore.currentKana.kana}
+            <Settings
+              level={gameStore.level}
+              setLevel={gameStore.setLevel}
+              writingSystem={gameStore.writingSystem}
+              setWritingSystem={gameStore.setWritingSystem}
+              showKanaDetails={showKanaDetails}
+              setShowKanaDetails={setShowKanaDetails}
+              speedSetting={gameStore.speedSetting}
+              setSpeedSetting={gameStore.setSpeedSetting}
+              speechEnabled={speechEnabled}
+              setSpeechEnabled={setSpeechEnabled}
+              apiKey={apiKey}
+              setApiKey={setApiKey}
+              availableVoices={availableVoices}
+              selectedVoice={selectedVoice}
+              setSelectedVoice={setSelectedVoice}
+              speakSample={speakSample}
+              onClose={toggleSettings}
+            />
+          </Suspense>
+        )}
+
+        {!gameStore.isPlaying ? (
+          <div className="grid gap-5 lg:grid-cols-[1.7fr_1fr] lg:items-start">
+            <div className="rounded-3xl border border-[#d9d0c1] bg-[#fffdf8]/80 p-5 shadow-[0_18px_50px_rgba(65,48,33,0.08)] backdrop-blur-sm sm:p-7">
+              <ModeSelect
+                selectedMode={gameStore.gameMode}
+                onSelect={gameStore.setGameMode}
+                onStart={startGame}
+              />
             </div>
-          )}
-
-          {/* Answer columns component */}
-          <AnswerColumns
-            choices={gameStore.choices}
-            position={gameStore.position}
-            currentKana={gameStore.currentKana}
-            isShowingFeedback={gameStore.isShowingFeedback}
-            onColumnClick={handleColumnClick}
-          />
-
-          {/* Feedback message */}
-          {gameStore.feedback && (
-            <div
-              className={`
-                absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2
-                text-xl serif feedback-message
-                ${gameStore.feedback.isCorrect ? "text-green-500" : "text-red-500"}
-              `}
-            >
-              {gameStore.feedback.message.en}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Fallen Characters */}
-      <div className="h-20 w-full relative overflow-hidden">
-        {fallenCharacters.map((char, index) => (
-          <div
-            key={`${index}-${char.text}`}
-            className={`
-              absolute text-2xl font-['Yusei_Magic']
-              ${char.feedback ? "text-green-800" : "text-red-800"}
-              transition-transform duration-100 ease-in-out
-            `}
-            style={{
-              left: `${char.x}%`,
-              top: `${char.y}%`,
-              transform: `translate(-50%, -50%) rotate(${char.rotation}deg)`,
-              opacity: Math.max(0, 1 - char.y / 100),
-            }}
-          >
-            {char.text}
+            <ProgressPanel kana={practiceKana} stats={gameStore.characterStats} />
           </div>
-        ))}
+        ) : (
+          <>
+            <section
+              aria-label="Kana game board"
+              className="relative mx-auto h-[min(64vh,570px)] min-h-[450px] max-w-3xl overflow-hidden rounded-3xl border border-[#cfc3b1] bg-[#fffdf8]/85 shadow-[0_22px_60px_rgba(65,48,33,0.12)]"
+            >
+              <div className="absolute inset-0 game-board-pattern" />
+              <div
+                className="absolute bottom-24 top-0 w-px bg-gradient-to-b from-transparent via-[#294b63]/15 to-[#294b63]/40 transition-[left] duration-300"
+                style={{ left: `${gameStore.position.x}%` }}
+                aria-hidden="true"
+              />
+
+              {gameStore.currentKana && (
+                <div
+                  className={`absolute z-20 flex h-20 w-20 items-center justify-center rounded-full border bg-[#fffdf8] font-display text-5xl font-bold shadow-[0_10px_28px_rgba(50,43,35,0.18)] transition-[left,top] duration-200 ${
+                    gameStore.isShowingFeedback && gameStore.feedback?.isCorrect
+                      ? "border-[#56805a] text-[#315b37]"
+                      : gameStore.isShowingFeedback
+                        ? "border-[#b54735] text-[#8f382b]"
+                        : "border-[#cfbfaa] text-[#182f46]"
+                  }`}
+                  style={{
+                    left: `${gameStore.position.x + driftOffset.x}%`,
+                    top: `calc(${gameStore.position.y}% - 4rem)`,
+                    transform: "translateX(-50%)",
+                  }}
+                >
+                  {gameStore.currentKana.kana}
+                </div>
+              )}
+
+              {gameStore.feedback && (
+                <div
+                  aria-live="polite"
+                  className={`absolute inset-x-4 bottom-28 z-30 rounded-xl border px-4 py-3 text-center text-sm font-semibold shadow-md sm:text-base ${
+                    gameStore.feedback.isCorrect
+                      ? "border-[#aac6a6] bg-[#eef7e9] text-[#315b37]"
+                      : "border-[#dfb0a6] bg-[#fff0ec] text-[#8f382b]"
+                  }`}
+                >
+                  <span className="mr-2 text-base">
+                    {gameStore.feedback.isCorrect ? "✓" : "✕"}
+                  </span>
+                  {gameStore.feedback.message.en}
+                  <span className="ml-2 text-xs font-normal opacity-70">
+                    {(gameStore.feedback.responseTimeMs / 1000).toFixed(1)}s
+                  </span>
+                </div>
+              )}
+
+              {gameStore.gameMode === "type" && gameStore.currentKana ? (
+                <TypeAnswer
+                  kana={gameStore.currentKana.kana}
+                  disabled={
+                    gameStore.isShowingFeedback || gameStore.isGamePaused
+                  }
+                  onSubmit={gameStore.submitTypedAnswer}
+                />
+              ) : (
+                <AnswerColumns
+                  choices={gameStore.choices}
+                  position={gameStore.position}
+                  currentKana={gameStore.currentKana}
+                  feedback={gameStore.feedback}
+                  isShowingFeedback={gameStore.isShowingFeedback}
+                  onColumnClick={handleColumnClick}
+                />
+              )}
+
+              {gameStore.isGamePaused && !gameStore.isRoundComplete && (
+                <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#fffdf8]/70 backdrop-blur-sm">
+                  <div className="rounded-2xl border border-[#d6c8b4] bg-white px-8 py-5 text-center shadow-xl">
+                    <div className="font-display text-2xl text-[#182f46]">Paused</div>
+                    <div className="mt-1 text-sm text-[#65717a]">Take your time.</div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <div className="relative mx-auto h-16 w-full max-w-3xl overflow-hidden">
+              {fallenCharacters.map((character, index) => (
+                <div
+                  key={`${index}-${character.text}`}
+                  className={`absolute font-display text-xl ${
+                    character.feedback ? "text-[#51724f]" : "text-[#a14939]"
+                  }`}
+                  style={{
+                    left: `${character.x}%`,
+                    top: `${character.y}%`,
+                    transform: `translate(-50%, -50%) rotate(${character.rotation}deg)`,
+                    opacity: Math.max(0, 1 - character.y / 100),
+                  }}
+                >
+                  {character.text}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {gameStore.isRoundComplete && (
+          <RoundSummary
+            correct={gameStore.roundScore.correct}
+            wrong={gameStore.roundScore.wrong}
+            bestStreak={gameStore.bestStreak}
+            responseTimeMs={gameStore.roundResponseTimeMs}
+            masteredKana={gameStore.masteredThisRound}
+            onContinue={() => gameStore.continueRound()}
+            onReview={gameStore.reviewMistakes}
+            onEnd={gameStore.endGame}
+          />
+        )}
       </div>
-    </div>
+    </main>
   );
 };
 

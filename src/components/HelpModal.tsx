@@ -6,8 +6,8 @@ interface HelpModalProps {
 
 export const HelpModal = ({ onClose }: HelpModalProps) => (
   <AccessibleDialog labelledBy="help-dialog-title" onClose={onClose}>
-    <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-      <h2 id="help-dialog-title" className="text-xl font-bold mb-4">
+    <div className="w-full max-w-lg rounded-3xl border border-[#ded1bd] bg-[#fffdf7] p-6 shadow-2xl">
+      <h2 id="help-dialog-title" className="font-display mb-4 text-2xl text-[#182f46]">
         How to Play
       </h2>
       <div className="space-y-3">
@@ -16,7 +16,7 @@ export const HelpModal = ({ onClose }: HelpModalProps) => (
           pronunciation.
         </p>
 
-        <div className="font-bold mt-2">Controls:</div>
+        <div className="mt-2 font-bold text-[#182f46]">Controls</div>
         <ul className="list-disc pl-5">
           <li>
             Use <span className="font-mono">←</span> and{" "}
@@ -45,18 +45,23 @@ export const HelpModal = ({ onClose }: HelpModalProps) => (
           </li>
         </ul>
 
-        <div className="font-bold mt-2">Tips:</div>
+        <div className="mt-2 font-bold text-[#182f46]">Practice modes</div>
         <ul className="list-disc pl-5">
-          <li>The game pauses automatically when opening settings</li>
-          <li>Use the pause button (⏸️) to take a break</li>
-          <li>Practice with easier levels first to learn the characters</li>
-          <li>Use letter keys to quickly navigate between similar answers</li>
+          <li>Learn introduces developing characters at a gentler speed</li>
+          <li>Flow adapts its pace to your streak and accuracy</li>
+          <li>Sprint is a sixty-second challenge</li>
+          <li>Review and Confusion Lab target weak areas</li>
+          <li>Type removes the multiple-choice clues</li>
         </ul>
+        <p className="rounded-xl bg-[#f2ede4] p-3 text-sm text-[#59676f]">
+          Missed kana return after a few questions. Complete ten answers to see
+          your accuracy, response time, streak, and newly mastered characters.
+        </p>
       </div>
       <button
         autoFocus
         onClick={onClose}
-        className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 w-full"
+        className="mt-4 w-full rounded-xl bg-[#b54735] px-4 py-3 font-bold text-white hover:bg-[#9f392b]"
       >
         Got it!
       </button>

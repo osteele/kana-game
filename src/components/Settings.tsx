@@ -56,12 +56,12 @@ const Settings = ({
 
   return (
     <AccessibleDialog labelledBy="settings-dialog-title" onClose={onClose}>
-      <div className="w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-6 shadow-xl max-h-[90vh]">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#ded1bd] bg-[#fffdf7] p-6 shadow-2xl">
         <div className="flex justify-between items-center mb-4">
-          <h2 id="settings-dialog-title" className="text-xl font-bold">Settings</h2>
+          <h2 id="settings-dialog-title" className="font-display text-2xl text-[#182f46]">Settings</h2>
           <button
             onClick={onClose}
-            className="text-gray-500 hover:text-gray-700"
+            className="text-[#65717a] hover:text-[#182f46]"
             aria-label="Close settings"
           >
             ✕
@@ -78,7 +78,7 @@ const Settings = ({
                   id="settings-level"
                   value={level}
                   onChange={(e) => setLevel(Number(e.target.value))}
-                  className="p-2 border rounded flex-grow"
+                  className="flex-grow rounded-xl border border-[#c9bda9] bg-white p-2"
                 >
                   {Object.keys(HIRAGANA_SETS).map((lvl) => (
                     <option key={lvl} value={lvl}>
@@ -94,7 +94,7 @@ const Settings = ({
                   id="settings-writing-system"
                   value={writingSystem}
                   onChange={(e) => setWritingSystem(e.target.value.toLowerCase() as CharacterSet)}
-                  className="p-2 border rounded flex-grow"
+                  className="flex-grow rounded-xl border border-[#c9bda9] bg-white p-2"
                 >
                   <option value="hiragana">Hiragana</option>
                   <option value="katakana">Katakana</option>
@@ -108,7 +108,7 @@ const Settings = ({
                   id="settings-speed"
                   value={speedSetting}
                   onChange={(e) => setSpeedSetting(e.target.value as 'slow' | 'normal' | 'fast')}
-                  className="p-2 border rounded flex-grow"
+                  className="flex-grow rounded-xl border border-[#c9bda9] bg-white p-2"
                 >
                   <option value="slow">Slow (Beginner)</option>
                   <option value="normal">Normal (Intermediate)</option>
@@ -125,7 +125,7 @@ const Settings = ({
                     const enabled = e.target.value === 'enabled';
                     setSpeechEnabled(enabled);
                   }}
-                  className="p-2 border rounded flex-grow"
+                  className="flex-grow rounded-xl border border-[#c9bda9] bg-white p-2"
                 >
                   <option value="enabled">Enabled</option>
                   <option value="disabled">Disabled</option>
@@ -152,7 +152,7 @@ const Settings = ({
                       speakSample(newVoice);
                     }
                   }}
-                  className="p-2 border rounded flex-grow"
+                  className="flex-grow rounded-xl border border-[#c9bda9] bg-white p-2"
                   disabled={availableVoices.length === 0}
                 >
                   {availableVoices.length === 0 ? (
@@ -263,23 +263,23 @@ const Settings = ({
                         value={apiKey}
                         onChange={(e) => setApiKey(e.target.value)}
                         placeholder="Enter your ElevenLabs API key"
-                        className="p-2 border rounded flex-grow"
+                        className="flex-grow rounded-xl border border-[#c9bda9] bg-white p-2"
                       />
                       <button
                         type="button"
                         onClick={() => setShowApiKey(!showApiKey)}
-                        className="ml-2 p-2 text-gray-500 hover:text-gray-700"
+                        className="ml-2 p-2 text-[#65717a] hover:text-[#182f46]"
                         aria-label={showApiKey ? "Hide API key" : "Show API key"}
                       >
                         {showApiKey ? <EyeOff size={20} /> : <Eye size={20} />}
                       </button>
                     </div>
-                    <div className="text-sm text-gray-600">
+                    <div className="text-sm text-[#65717a]">
                       <a
                         href="https://elevenlabs.io/speech-synthesis"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center text-blue-500 hover:text-blue-700"
+                        className="flex items-center text-[#b54735] hover:text-[#8f382b]"
                       >
                         Get an ElevenLabs API key <ExternalLink size={14} className="ml-1" />
                       </a>
@@ -301,7 +301,7 @@ const Settings = ({
               </span>
               <button
                 onClick={() => setShowKanaDetails(!showKanaDetails)}
-                className="text-blue-500 hover:text-blue-600 text-sm underline"
+                className="text-sm font-semibold text-[#b54735] underline hover:text-[#8f382b]"
               >
                 {showKanaDetails ? 'Hide details' : 'Show details'}
               </button>
@@ -309,7 +309,7 @@ const Settings = ({
 
             {/* Expandable character details */}
             {showKanaDetails && (
-              <div className="mt-4 bg-gray-50 p-4 rounded border">
+              <div className="mt-4 rounded-xl border border-[#ddd2c2] bg-[#f5f0e7] p-4">
                 <Gojuuon
                   getCharacterStatus={getCharacterStatus}
                   writingSystem={writingSystem}
@@ -322,7 +322,7 @@ const Settings = ({
         <div className="mt-6 flex justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+            className="rounded-xl bg-[#b54735] px-5 py-2 font-bold text-white hover:bg-[#9f392b]"
           >
             Close
           </button>

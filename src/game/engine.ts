@@ -1,11 +1,18 @@
 import { CharacterSet, getKanaSets, getSimilarCharacters, Kana } from "../kana/kana";
 import { KanaStatsMap } from "../stats";
+import { getMasteryLevel, isDueForReview } from "../stats";
 
 export const LANDING_HEIGHT = 85;
-export const ROUND_COMPLETE_THRESHOLD = 10;
 
 export type RandomSource = () => number;
 export type SpeedSetting = "slow" | "normal" | "fast";
+export type GameMode =
+  | "learn"
+  | "flow"
+  | "sprint"
+  | "review"
+  | "confusion"
+  | "type";
 
 interface MotionProfile {
   initialVelocity: number;
@@ -46,10 +53,12 @@ export const getInitialVelocity = (speed: SpeedSetting): number =>
 export const advanceMotion = (
   motion: MotionState,
   speed: SpeedSetting,
-  elapsedMilliseconds: number
+  elapsedMilliseconds: number,
+  difficultyScale = 1
 ): MotionState => {
   const delta = Math.max(0, Math.min(elapsedMilliseconds, 50));
-  const acceleration = MOTION_PROFILES[speed].acceleration;
+  const scale = Math.max(0.1, Math.min(difficultyScale, 1.5));
+  const acceleration = MOTION_PROFILES[speed].acceleration * scale;
   const velocity = motion.velocity + acceleration * delta;
   const y = Math.min(
     LANDING_HEIGHT,
@@ -97,6 +106,31 @@ const getPracticeWeight = (
     : 7;
 
   return 1 + errorRate * 6 + Math.min(daysSinceSeen / 3, 2);
+};
+
+export const getModePracticeSet = (
+  kana: readonly Kana[],
+  mode: GameMode,
+  stats: KanaStatsMap,
+  now: number
+): Kana[] => {
+  const availableCharacters = new Set(kana.map((character) => character.kana));
+  const filtered = kana.filter((character) => {
+    if (mode === "learn") {
+      return getMasteryLevel(stats[character.kana]) !== "mastered";
+    }
+    if (mode === "review") {
+      return isDueForReview(stats[character.kana], now);
+    }
+    if (mode === "confusion") {
+      return getSimilarCharacters(character.kana, true).some((similar) =>
+        availableCharacters.has(similar)
+      );
+    }
+    return true;
+  });
+
+  return filtered.length > 0 ? filtered : [...kana];
 };
 
 export const selectAdaptiveKana = (
@@ -164,6 +198,8 @@ export const createRound = ({
   writingSystem,
   stats,
   lastCorrectKana,
+  mode = "flow",
+  forcedKana = null,
   random = Math.random,
   now = Date.now(),
 }: {
@@ -171,15 +207,23 @@ export const createRound = ({
   writingSystem: CharacterSet;
   stats: KanaStatsMap;
   lastCorrectKana: string | null;
+  mode?: GameMode;
+  forcedKana?: string | null;
   random?: RandomSource;
   now?: number;
 }): Round => {
   const completeSet = getKanaSets(level, writingSystem);
-  const filteredSet = completeSet.filter(
+  const modePracticeSet = getModePracticeSet(completeSet, mode, stats, now);
+  const filteredSet = modePracticeSet.filter(
     (character) => character.kana !== lastCorrectKana
   );
-  const practiceSet = filteredSet.length > 0 ? filteredSet : completeSet;
-  const kana = selectAdaptiveKana(practiceSet, stats, random, now);
+  const practiceSet =
+    filteredSet.length > 0 ? filteredSet : modePracticeSet;
+  const forcedCharacter = completeSet.find(
+    (character) => character.kana === forcedKana
+  );
+  const kana =
+    forcedCharacter ?? selectAdaptiveKana(practiceSet, stats, random, now);
   const similarCharacters = getSimilarCharacters(
     kana.kana,
     writingSystem === "both"
@@ -187,6 +231,6 @@ export const createRound = ({
 
   return {
     kana,
-    choices: generateChoices(kana, practiceSet, similarCharacters, random),
+    choices: generateChoices(kana, completeSet, similarCharacters, random),
   };
 };

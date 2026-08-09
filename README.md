@@ -8,6 +8,9 @@ An interactive game for learning Japanese kana characters. The game presents fal
 - Touch and keyboard controls
 - Progress tracking and local save system
 - Adaptive practice that prioritizes unseen and frequently missed characters
+- Six practice modes: Learn, Flow, Sprint, Review, Confusion Lab, and Type
+- Ten-answer rounds with accuracy, response-time, streak, and mastery summaries
+- Delayed mistake retries and confusion-pair tracking
 - Multiple difficulty levels
 - Hiragana, katakana, and mixed practice modes
 - Adjustable fall speed, speech, sound, and visual feedback
@@ -67,6 +70,7 @@ bun run dev
 - **Number Keys (1-5)**: Jump to specific columns
 - **Letter Keys**: Jump to answers starting with that letter (e.g. press 'k' to cycle through columns starting with 'k')
 - **Space/Enter/Down Arrow**: Drop character or start next round
+- **Type mode**: Enter the romaji directly and press Enter
 - **Click/Tap**: Move to column or drop if already in column
 - **?**: Show help
 - **Esc**: Close help/settings

@@ -5,6 +5,7 @@ import {
   createRound,
   createSeededRandom,
   generateChoices,
+  getModePracticeSet,
   getInitialVelocity,
   LANDING_HEIGHT,
   selectAdaptiveKana,
@@ -54,6 +55,38 @@ describe("adaptive selection", () => {
     expect(
       selections.filter((character) => character === kana[1].kana).length
     ).toBeGreaterThan(70);
+  });
+});
+
+describe("game modes", () => {
+  test("learn mode removes mastered kana while alternatives remain", () => {
+    const kana = getKanaSets(1, "hiragana").slice(0, 2);
+    const practiceSet = getModePracticeSet(
+      kana,
+      "learn",
+      {
+        [kana[0].kana]: { correct: 9, wrong: 1, lastSeen: 1_000 },
+      },
+      1_000
+    );
+
+    expect(practiceSet).toEqual([kana[1]]);
+  });
+
+  test("confusion mode selects characters with visual neighbors", () => {
+    const practiceSet = getModePracticeSet(
+      getKanaSets(10, "katakana"),
+      "confusion",
+      {},
+      1_000
+    );
+
+    expect(practiceSet.length).toBeGreaterThan(0);
+    expect(
+      practiceSet.every(
+        (character) => getSimilarCharacters(character.kana, true).length > 0
+      )
+    ).toBe(true);
   });
 });
 
